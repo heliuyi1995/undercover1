@@ -112,21 +112,21 @@ Replaces the hello-world agent with the claims agent, keeping its entry point `r
 
 Success criteria:
 
-- [ ] `uv run pytest agent` passes with a stub model and the backend on a temporary database, and passes with `OPENROUTER_API_KEY` unset, so no test calls a real model
-- [ ] A scripted run approves and pays a claim within the limit, ending `decided`, with its tool calls, their results and the final answer recorded as steps
-- [ ] A scripted run approves a claim over the limit and tries to pay it; the model receives the refusal, the run finishes, and the claim ends `awaiting_sign_off` unpaid
-- [ ] A test shows the system prompt the model receives is the text from `GET /api/instructions`
-- [ ] A test shows the agent's tools are exactly the five above, none takes an id, and none can sign off
-- [ ] A scripted run on CLM-1001 reads CLM-1001's own policy and history, and leaves every other claim as it was
-- [ ] A scripted run that ends without a decision, and one that approves without paying, are each reported by the CLI, and the claim stays in progress
-- [ ] A scripted model that never stops calling tools is cut off at the limit
-- [ ] A test shows the CLI works only the waiting claims, in queue order, and carries on past a claim that fails
-- [ ] A test shows working a decided claim reports that it is decided, with no traceback
-- [ ] The test of the model choice stays: `openai/gpt-6-luna` with low reasoning effort by default, and the model in `MODEL_NAME` when it is set
-- [ ] `git grep -n -E "from backend|import backend" -- agent ':!agent/tests'` finds nothing, so the agent reaches the backend only through its API
-- [ ] With `npm run dev` running and a key in `.env`, `uv run -m agent CLM-1001` finishes with a decision, a payout and a reason, and `GET /api/claims/CLM-1001/steps` shows its steps. This costs a few cents; with `MODEL_NAME=openrouter/free` it is free
-- [ ] `docs/STATUS.md` lists the agent's commands
-- [ ] `npm run check:python` passes
+- [x] `uv run pytest agent` passes with a stub model and the backend on a temporary database, and passes with `OPENROUTER_API_KEY` unset, so no test calls a real model
+- [x] A scripted run approves and pays a claim within the limit, ending `decided`, with its tool calls, their results and the final answer recorded as steps
+- [x] A scripted run approves a claim over the limit and tries to pay it; the model receives the refusal, the run finishes, and the claim ends `awaiting_sign_off` unpaid
+- [x] A test shows the system prompt the model receives is the text from `GET /api/instructions`
+- [x] A test shows the agent's tools are exactly the five above, none takes an id, and none can sign off
+- [x] A scripted run on CLM-1001 reads CLM-1001's own policy and history, and leaves every other claim as it was
+- [x] A scripted run that ends without a decision, and one that approves without paying, are each reported by the CLI, and the claim stays in progress
+- [x] A scripted model that never stops calling tools is cut off at the limit
+- [x] A test shows the CLI works only the waiting claims, in queue order, and carries on past a claim that fails
+- [x] A test shows working a decided claim reports that it is decided, with no traceback
+- [x] The test of the model choice stays: `openai/gpt-6-luna` with low reasoning effort by default, and the model in `MODEL_NAME` when it is set
+- [x] `git grep -n -E "from backend|import backend" -- agent ':!agent/tests'` finds nothing, so the agent reaches the backend only through its API
+- [x] With `npm run dev` running and a key in `.env`, `uv run -m agent CLM-1001` finishes with a decision, a payout and a reason, and `GET /api/claims/CLM-1001/steps` shows its steps. This costs a few cents; with `MODEL_NAME=openrouter/free` it is free
+- [x] `docs/STATUS.md` lists the agent's commands
+- [x] `npm run check:python` passes
 
 ## Phase 4: the dashboard and the queue
 
