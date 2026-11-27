@@ -34,6 +34,14 @@ CREATE TABLE IF NOT EXISTS payments (
     paid_at TEXT NOT NULL,
     signed_off_by TEXT REFERENCES handlers
 );
+CREATE TABLE IF NOT EXISTS steps (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    claim_id TEXT NOT NULL REFERENCES claims,
+    thread_id TEXT NOT NULL,
+    at TEXT NOT NULL,
+    kind TEXT NOT NULL,
+    text TEXT NOT NULL
+);
 """
 
 

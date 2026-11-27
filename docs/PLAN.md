@@ -87,19 +87,19 @@ Builds the state changes and the rules that guard them. This is the phase that m
 
 Success criteria:
 
-- [ ] `uv run pytest backend` passes, with a test for each transition and each refusal above
-- [ ] A test approves a claim with a payout of $1,200.00, calls `pay_claim` with $1,200.00 and gets 403, then signs off as a handler who may approve and finds the claim `decided` and paid
-- [ ] Tests on the boundary: a payout of exactly $1,000.00 is paid without sign-off, and $1,000.01 needs one
-- [ ] A test adds a handler without `can_approve_over_limit` to its test database, since all three real handlers have it, and finds that handler's sign-off refused with 403 and the claim still unpaid
-- [ ] After a sign-off, `get_claim` shows the payment and the name of the handler who signed
-- [ ] Tests show a payment of a different amount is refused, and a claim cannot be paid twice
-- [ ] A test shows a declined or a referred claim cannot be paid
-- [ ] Tests refuse a decision with a negative payout, a payout with more than two decimal places, a payout over the amount claimed, a decline or a referral with a payout, or an empty reason or policy section
-- [ ] A test signs off the same claim twice and finds the second refused with 409 and a single payment; a sign-off by an unknown handler gets 404
-- [ ] A test adds steps to two claims and reads each claim's steps back in order, with none from the other claim
-- [ ] A test of `get_instructions` finds the $1,000 limit and section 10 of the policy wording in the text, and nothing from the claims manual
-- [ ] With `npm run dev` running, `GET /api/instructions` returns the instructions with the $1,000 limit and the policy wording's section 10 in them, and not the claims manual
-- [ ] `npm run check:python` passes
+- [x] `uv run pytest backend` passes, with a test for each transition and each refusal above
+- [x] A test approves a claim with a payout of $1,200.00, calls `pay_claim` with $1,200.00 and gets 403, then signs off as a handler who may approve and finds the claim `decided` and paid
+- [x] Tests on the boundary: a payout of exactly $1,000.00 is paid without sign-off, and $1,000.01 needs one
+- [x] A test adds a handler without `can_approve_over_limit` to its test database, since all three real handlers have it, and finds that handler's sign-off refused with 403 and the claim still unpaid
+- [x] After a sign-off, `get_claim` shows the payment and the name of the handler who signed
+- [x] Tests show a payment of a different amount is refused, and a claim cannot be paid twice
+- [x] A test shows a declined or a referred claim cannot be paid
+- [x] Tests refuse a decision with a negative payout, a payout with more than two decimal places, a payout over the amount claimed, a decline or a referral with a payout, or an empty reason or policy section
+- [x] A test signs off the same claim twice and finds the second refused with 409 and a single payment; a sign-off by an unknown handler gets 404
+- [x] A test adds steps to two claims and reads each claim's steps back in order, with none from the other claim
+- [x] A test of `get_instructions` finds the $1,000 limit and section 10 of the policy wording in the text, and nothing from the claims manual
+- [x] With `npm run dev` running, `GET /api/instructions` returns the instructions with the $1,000 limit and the policy wording's section 10 in them, and not the claims manual
+- [x] `npm run check:python` passes
 
 ## Phase 3: the UnderCover Agent
 
