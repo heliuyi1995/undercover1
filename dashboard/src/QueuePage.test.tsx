@@ -1,0 +1,109 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { QueuePage } from "./QueuePage";
+import { item, json, stubApi } from "./testing";
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+it("shows each claim in queue order, with links and money", async () => {
+  stubApi(() =>
+    json([
+      item(),
+      item({
+        claim_id: "CLM-1002",
+        customer_name: "Tom Reyes",
+        claim_type: "baggage",
+        amount_claimed: 1150,
+        status: "decided",
+        decision: "approve",
+        payout: 1000,
+      }),
+    ]),
+  );
+  render(<QueuePage />);
+  const rows = within(await screen.findByRole("table")).getAllByRole("row");
+  expect(rows).toHaveLength(3);
+  expect(rows[1]?.textContent).toContain("CLM-1001");
+  expect(rows[2]?.textContent).toContain("CLM-1002");
+  const link = screen.getByRole("link", { name: "CLM-1002" });
+  expect(link.getAttribute("href")).toBe("#/claims/CLM-1002");
+  expect(screen.getByText("Trip delay")).toBeDefined();
+  expect(screen.getByText("$1,150.00")).toBeDefined();
+  expect(screen.getByText("$1,000.00")).toBeDefined();
+  expect(screen.getByText("Approve")).toBeDefined();
+});
+
+it("counts the claims in every state", async () => {
+  stubApi(() =>
+    json([
+      item({ claim_id: "A" }),
+      item({ claim_id: "B" }),
+      item({ claim_id: "C", status: "in_progress" }),
+      item({ claim_id: "D", status: "awaiting_sign_off" }),
+      item({ claim_id: "E", status: "decided" }),
+      item({ claim_id: "F", status: "decided" }),
+      item({ claim_id: "G", status: "decided" }),
+    ]),
+  );
+  render(<QueuePage />);
+  expect((await screen.findByLabelText("Waiting count")).textContent).toBe("2");
+  expect(screen.getByLabelText("In progress count").textContent).toBe("1");
+  expect(screen.getByLabelText("Waiting for sign-off count").textContent).toBe(
+    "1",
+  );
+  expect(screen.getByLabelText("Decided count").textContent).toBe("3");
+});
+
+it("labels every status in words, not by color alone", async () => {
+  stubApi(() =>
+    json([
+      item({ claim_id: "A" }),
+      item({ claim_id: "B", status: "in_progress" }),
+      item({ claim_id: "C", status: "awaiting_sign_off" }),
+      item({ claim_id: "D", status: "decided" }),
+    ]),
+  );
+  render(<QueuePage />);
+  const table = await screen.findByRole("table");
+  for (const label of [
+    "Waiting",
+    "In progress",
+    "Waiting for sign-off",
+    "Decided",
+  ]) {
+    expect(within(table).getByText(label).className).toContain("status");
+  }
+});
+
+it("refreshes the queue on its own", async () => {
+  let calls = 0;
+  stubApi(() => {
+    calls += 1;
+    return json([item({ status: calls === 1 ? "waiting" : "decided" })]);
+  });
+  render(<QueuePage refreshMs={50} />);
+  const table = await screen.findByRole("table");
+  expect(within(table).getByText("Waiting")).toBeDefined();
+  expect(await within(table).findByText("Decided")).toBeDefined();
+});
+
+it("says when the backend cannot be reached", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockRejectedValue(new TypeError("Failed to fetch")),
+  );
+  render(<QueuePage />);
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Cannot reach the backend",
+  );
+  expect(screen.queryByRole("table")).toBeNull();
+});
+
+it("says so when the backend answers with an error", async () => {
+  stubApi(() => json({ detail: "Database is locked" }, 500));
+  render(<QueuePage />);
+  expect(await screen.findByRole("alert")).toBeDefined();
+});

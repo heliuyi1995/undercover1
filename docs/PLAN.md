@@ -140,17 +140,17 @@ Gives the dashboard the brand and its first real page.
 
 Success criteria:
 
-- [ ] `npx vitest run --root dashboard` passes, with tests for the queue page, the state labels and the money format
-- [ ] A test with claims in every state finds the right count for each
-- [ ] A test changes a claim's status in the stubbed API and finds the table shows it after the next refresh, with no reload
-- [ ] A test finds the claims in the order the API gives, starting with `CLM-1001`, and each id linking to `#/claims/<id>`
-- [ ] A test finds every status shown with its label, not by color alone
-- [ ] A test with the API down finds the message that the backend cannot be reached
-- [ ] With `npm run dev` running, the Playwright MCP server shows 25 claims on http://localhost:5173, each with its state, in light and dark mode
-- [ ] The Playwright MCP server finds the body text in Instrument Sans and the ids in JetBrains Mono
-- [ ] A look at the page in the browser finds nothing `docs/BRAND.md` asks to avoid: no border on one edge of a panel, no thin line across the top, no heavy gradient, no exclamation mark
-- [ ] `npm run e2e` passes
-- [ ] `npm run check:ts` passes
+- [x] `npx vitest run --root dashboard` passes, with tests for the queue page, the state labels and the money format
+- [x] A test with claims in every state finds the right count for each
+- [x] A test changes a claim's status in the stubbed API and finds the table shows it after the next refresh, with no reload
+- [x] A test finds the claims in the order the API gives, starting with `CLM-1001`, and each id linking to `#/claims/<id>`
+- [x] A test finds every status shown with its label, not by color alone
+- [x] A test with the API down finds the message that the backend cannot be reached
+- [x] With `npm run dev` running, the Playwright MCP server shows 25 claims on http://localhost:5173, each with its state, in light and dark mode
+- [x] The Playwright MCP server finds the body text in Instrument Sans and the ids in JetBrains Mono
+- [x] A look at the page in the browser finds nothing `docs/BRAND.md` asks to avoid: no border on one edge of a panel, no thin line across the top, no heavy gradient, no exclamation mark
+- [x] `npm run e2e` passes
+- [x] `npm run check:ts` passes
 
 ## Phase 5: the claim page and the instructions
 

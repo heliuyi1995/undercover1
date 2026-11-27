@@ -1,20 +1,47 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { App } from "./App";
+import { parseRoute } from "./route";
+import { item, json, stubApi } from "./testing";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.location.hash = "";
 });
 
-it("shows that the backend is up", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{}")));
-  render(<App />);
-  expect(await screen.findByText("Backend: up")).toBeDefined();
+it("reads the route from the address", () => {
+  expect(parseRoute("")).toEqual({ page: "queue" });
+  expect(parseRoute("#/")).toEqual({ page: "queue" });
+  expect(parseRoute("#/claims/CLM-1001")).toEqual({
+    page: "claim",
+    claimId: "CLM-1001",
+  });
+  expect(parseRoute("#/instructions")).toEqual({ page: "instructions" });
+  expect(parseRoute("#/unknown")).toEqual({ page: "queue" });
 });
 
-it("shows that the backend is down", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+it("shows the queue first and follows the header's links", async () => {
+  stubApi(() => json([item()]));
   render(<App />);
-  expect(await screen.findByText("Backend: down")).toBeDefined();
+  expect(
+    await screen.findByRole("heading", { name: "Claims queue" }),
+  ).toBeDefined();
+  expect(
+    screen.getByRole("link", { name: "Queue" }).getAttribute("aria-current"),
+  ).toBe("page");
+  act(() => {
+    window.location.hash = "#/instructions";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(
+    await screen.findByRole("heading", { name: "Agent instructions" }),
+  ).toBeDefined();
+  act(() => {
+    window.location.hash = "#/claims/CLM-1001";
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+  expect(
+    await screen.findByRole("heading", { name: "CLM-1001" }),
+  ).toBeDefined();
 });
