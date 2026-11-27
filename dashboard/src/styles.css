@@ -236,3 +236,183 @@ td.num {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.lead {
+  color: var(--muted);
+  font-size: 17px;
+  margin: 0 0 16px;
+}
+
+.claim-title {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.claim-title h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.decision-line {
+  font-size: 17px;
+  margin-top: 0;
+}
+
+.document {
+  background: var(--page);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+}
+
+.document p {
+  margin: 0;
+}
+
+.document-name {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.history {
+  padding-left: 18px;
+  margin: 0;
+}
+
+.steps {
+  padding-left: 22px;
+  margin: 0;
+}
+
+.steps li {
+  margin-bottom: 6px;
+}
+
+.steps summary {
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.step-kind {
+  font-weight: 600;
+}
+
+.step-detail {
+  font-family: var(--mono);
+  font-size: 12px;
+  background: var(--page);
+  border-radius: 8px;
+  padding: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.sign-off {
+  background: var(--page);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.sign-off p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.sign-off p.alert {
+  margin: 0;
+}
+
+select,
+button {
+  font: inherit;
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+
+select {
+  border: 1px solid var(--muted);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+button {
+  border: none;
+  background: var(--sea-green);
+  color: var(--midnight);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.prose {
+  max-width: 860px;
+}
+
+.prose h1 {
+  font-size: 24px;
+  margin-top: 24px;
+}
+
+.prose h1:first-child {
+  margin-top: 0;
+}
+
+.prose h2 {
+  margin-top: 24px;
+}
+
+.prose table {
+  margin: 12px 0;
+}
+
+.prose th,
+.prose td {
+  font-size: 14px;
+}
+
+.prose code {
+  font-family: var(--mono);
+  font-size: 13px;
+}

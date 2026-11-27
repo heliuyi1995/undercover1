@@ -33,3 +33,14 @@ export function typeLabel(claimType: string): string {
   const words = claimType.replaceAll("_", " ");
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+const day = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+export function date(isoDate: string): string {
+  return day.format(new Date(isoDate.slice(0, 10)));
+}

@@ -163,20 +163,20 @@ Builds the pages the team reads.
 
 Success criteria:
 
-- [ ] `npx vitest run --root dashboard` passes, with tests for the claim page, the steps, the sign-off and the instructions page
-- [ ] A test finds the handler choice empty, the Sign off button disabled until a handler is chosen, and the button naming the payout
-- [ ] A test finds the button disabled while a sign-off is being sent, so a double click sends one request
-- [ ] A test signs off and finds the claim Decided, paid, and signed off by the chosen handler
-- [ ] A test finds a refusal from the backend shown with its message
-- [ ] A test with a handler who may not approve finds that handler missing from the choice
-- [ ] A test of an unknown claim id finds the not-found message and the link to the queue
-- [ ] A test finds each step as a one-line summary that opens to its full detail
-- [ ] Tests of a claim not yet worked find the messages for no decision, no steps and no earlier claims
-- [ ] A test finds the instructions' headings and tables rendered as headings and tables, with no way to edit them
-- [ ] With `npm run dev` running, after the Phase 3 run, the Playwright MCP server shows CLM-1001's decision, reason, payout and steps
-- [ ] Working one claim with `uv run -m agent <claim>` while the claim page is open shows the steps arriving without a reload
-- [ ] The Playwright MCP server shows the instructions page with the policy wording's plan table as a table, in light and dark mode
-- [ ] `npm run check:ts` passes
+- [x] `npx vitest run --root dashboard` passes, with tests for the claim page, the steps, the sign-off and the instructions page
+- [x] A test finds the handler choice empty, the Sign off button disabled until a handler is chosen, and the button naming the payout
+- [x] A test finds the button disabled while a sign-off is being sent, so a double click sends one request
+- [x] A test signs off and finds the claim Decided, paid, and signed off by the chosen handler
+- [x] A test finds a refusal from the backend shown with its message
+- [x] A test with a handler who may not approve finds that handler missing from the choice
+- [x] A test of an unknown claim id finds the not-found message and the link to the queue
+- [x] A test finds each step as a one-line summary that opens to its full detail
+- [x] Tests of a claim not yet worked find the messages for no decision, no steps and no earlier claims
+- [x] A test finds the instructions' headings and tables rendered as headings and tables, with no way to edit them
+- [x] With `npm run dev` running, after the Phase 3 run, the Playwright MCP server shows CLM-1001's decision, reason, payout and steps
+- [x] Working one claim with `uv run -m agent <claim>` while the claim page is open shows the steps arriving without a reload
+- [x] The Playwright MCP server shows the instructions page with the policy wording's plan table as a table, in light and dark mode
+- [x] `npm run check:ts` passes
 
 ## Phase 6: end-to-end tests and the first real run
 

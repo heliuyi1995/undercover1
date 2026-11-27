@@ -10,6 +10,13 @@ afterEach(() => {
   window.location.hash = "";
 });
 
+function go(hash: string) {
+  act(() => {
+    window.location.hash = hash;
+    window.dispatchEvent(new HashChangeEvent("hashchange"));
+  });
+}
+
 it("reads the route from the address", () => {
   expect(parseRoute("")).toEqual({ page: "queue" });
   expect(parseRoute("#/")).toEqual({ page: "queue" });
@@ -22,7 +29,13 @@ it("reads the route from the address", () => {
 });
 
 it("shows the queue first and follows the header's links", async () => {
-  stubApi(() => json([item()]));
+  stubApi((url) => {
+    if (url === "/api/claims") return json([item()]);
+    if (url === "/api/instructions") {
+      return json({ instructions: "# The UnderCover Agent" });
+    }
+    return json({ detail: "Not found" }, 404);
+  });
   render(<App />);
   expect(
     await screen.findByRole("heading", { name: "Claims queue" }),
@@ -30,18 +43,17 @@ it("shows the queue first and follows the header's links", async () => {
   expect(
     screen.getByRole("link", { name: "Queue" }).getAttribute("aria-current"),
   ).toBe("page");
-  act(() => {
-    window.location.hash = "#/instructions";
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
-  });
+  go("#/instructions");
   expect(
-    await screen.findByRole("heading", { name: "Agent instructions" }),
+    await screen.findByRole("heading", { name: "The UnderCover Agent" }),
   ).toBeDefined();
-  act(() => {
-    window.location.hash = "#/claims/CLM-1001";
-    window.dispatchEvent(new HashChangeEvent("hashchange"));
-  });
   expect(
-    await screen.findByRole("heading", { name: "CLM-1001" }),
+    screen
+      .getByRole("link", { name: "Instructions" })
+      .getAttribute("aria-current"),
+  ).toBe("page");
+  go("#/claims/CLM-9999");
+  expect(
+    await screen.findByRole("heading", { name: "Claim not found" }),
   ).toBeDefined();
 });

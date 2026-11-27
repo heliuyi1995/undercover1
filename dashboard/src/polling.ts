@@ -1,15 +1,17 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 export interface Polled<T> {
   data?: T;
   error?: string;
+  refresh: () => void;
 }
 
 export function usePolling<T>(
   load: () => Promise<T>,
   everyMs: number,
 ): Polled<T> {
-  const [state, setState] = useState<Polled<T>>({});
+  const [state, setState] = useState<{ data?: T; error?: string }>({});
+  const [round, setRound] = useState(0);
   useEffect(() => {
     let active = true;
     const tick = () => {
@@ -33,6 +35,9 @@ export function usePolling<T>(
       active = false;
       clearInterval(timer);
     };
-  }, [load, everyMs]);
-  return state;
+  }, [load, everyMs, round]);
+  const refresh = useCallback(() => {
+    setRound((n) => n + 1);
+  }, []);
+  return { ...state, refresh };
 }

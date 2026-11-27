@@ -79,14 +79,12 @@ it("labels every status in words, not by color alone", async () => {
 });
 
 it("refreshes the queue on its own", async () => {
-  let calls = 0;
-  stubApi(() => {
-    calls += 1;
-    return json([item({ status: calls === 1 ? "waiting" : "decided" })]);
-  });
+  let decided = false;
+  stubApi(() => json([item({ status: decided ? "decided" : "waiting" })]));
   render(<QueuePage refreshMs={50} />);
   const table = await screen.findByRole("table");
-  expect(within(table).getByText("Waiting")).toBeDefined();
+  expect(await within(table).findByText("Waiting")).toBeDefined();
+  decided = true;
   expect(await within(table).findByText("Decided")).toBeDefined();
 });
 
