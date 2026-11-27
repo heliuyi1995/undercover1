@@ -1,0 +1,107 @@
+import { type APIRequestContext, expect, test } from "@playwright/test";
+
+// Tests never call a model, so these act as the agent through the API.
+async function work(
+  request: APIRequestContext,
+  claimId: string,
+  decision: Record<string, unknown>,
+) {
+  expect((await request.post(`/api/claims/${claimId}/start`)).ok()).toBe(true);
+  const response = await request.post(`/api/claims/${claimId}/decision`, {
+    data: decision,
+  });
+  expect(response.ok()).toBe(true);
+}
+
+async function step(request: APIRequestContext, claimId: string, text: string) {
+  const response = await request.post(`/api/claims/${claimId}/steps`, {
+    data: { thread_id: "e2e", kind: "tool_call", text },
+  });
+  expect(response.ok()).toBe(true);
+}
+
+test("the queue shows the 25 claims waiting", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("tbody tr")).toHaveCount(25);
+  await expect(page.getByLabel("Waiting count")).toHaveText("25");
+  await expect(page.locator("tbody tr").first()).toContainText("CLM-1001");
+});
+
+test("a worked claim shows its decision and steps", async ({
+  page,
+  request,
+}) => {
+  await work(request, "CLM-1002", {
+    decision: "decline",
+    payout: 0,
+    reason: "The loss is not covered by the policy wording.",
+    policy_section: "5. Baggage and Personal Effects",
+  });
+  await step(request, "CLM-1002", "get_claim({})");
+  await page.goto("/#/claims/CLM-1002");
+  await expect(page.getByText("Decline", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(/not covered by the policy wording/),
+  ).toBeVisible();
+  await expect(
+    page.getByText(/5\. Baggage and Personal Effects/),
+  ).toBeVisible();
+  await expect(page.locator(".steps summary")).toContainText("get_claim({})");
+});
+
+test("steps appear on an open claim page without a reload", async ({
+  page,
+  request,
+}) => {
+  await page.goto("/#/claims/CLM-1003");
+  await expect(
+    page.getByText("The agent has not worked this claim yet."),
+  ).toBeVisible();
+  await page.evaluate(() => {
+    document.body.dataset.loaded = "once";
+  });
+  await request.post("/api/claims/CLM-1003/start");
+  await step(request, "CLM-1003", "get_policy({})");
+  await expect(page.locator(".steps summary")).toContainText("get_policy({})");
+  await expect(page.locator(".claim-title")).toContainText("In progress");
+  await expect(page.locator("body")).toHaveAttribute("data-loaded", "once");
+});
+
+test("a payout over the limit waits for a handler's sign-off", async ({
+  page,
+  request,
+}) => {
+  await work(request, "CLM-1016", {
+    decision: "approve",
+    payout: 1500,
+    reason: "The treatment is covered. The bill supports the amount.",
+    policy_section: "7. Emergency Medical",
+  });
+  const refused = await request.post("/api/claims/CLM-1016/payment", {
+    data: { amount: 1500 },
+  });
+  expect(refused.status()).toBe(403);
+  await page.goto("/#/claims/CLM-1016");
+  await expect(page.locator(".claim-title")).toContainText(
+    "Waiting for sign-off",
+  );
+  const signOff = page.getByRole("button", { name: "Sign off $1,500.00" });
+  await expect(signOff).toBeDisabled();
+  await page.getByLabel("Handler").selectOption({ label: "Dana Whitfield" });
+  await signOff.click();
+  await expect(page.locator(".claim-title")).toContainText("Decided");
+  await expect(page.getByText(/signed off by Dana Whitfield/)).toBeVisible();
+});
+
+test("the instructions page shows the agent's instructions", async ({
+  page,
+}) => {
+  await page.goto("/#/instructions");
+  await expect(
+    page.getByRole("heading", { name: "The UnderCover Agent" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "1. Your plan" }),
+  ).toBeVisible();
+  await expect(page.getByRole("table")).toContainText("Per-item limit");
+});

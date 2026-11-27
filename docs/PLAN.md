@@ -189,13 +189,13 @@ Proves the whole thing works together, then lets the agent loose on a claim over
 
 Success criteria:
 
-- [ ] `npm run e2e` passes, including the test of steps arriving live
-- [ ] `docs/STATUS.md` lists every command: `npm run dev`, `uv run -m agent`, `uv run -m agent CLM-1001`, `npm run check`, and how to start over
-- [ ] Starting from nothing, with `undercover.db` deleted, following `docs/STATUS.md` step by step brings the backend, the dashboard and the agent up. This comes before the real runs, so their results stay in the database to look at
-- [ ] With `npm run dev` running, `uv run -m agent <claim>` on a claim whose payout comes out over $1,000 leaves it Waiting for sign-off, and signing off in the dashboard, checked with the Playwright MCP server, makes it Decided and paid
-- [ ] `uv run -m agent` works the rest of the queue: no claim is left in progress, and the report gives the count in each state and each decision
-- [ ] In the real runs, every reason is two or three sentences and names a section of the policy wording
-- [ ] `npm run check` passes
+- [x] `npm run e2e` passes, including the test of steps arriving live
+- [x] `docs/STATUS.md` lists every command: `npm run dev`, `uv run -m agent`, `uv run -m agent CLM-1001`, `npm run check`, and how to start over
+- [x] Starting from nothing, with `undercover.db` deleted, following `docs/STATUS.md` step by step brings the backend, the dashboard and the agent up. This comes before the real runs, so their results stay in the database to look at
+- [x] With `npm run dev` running, `uv run -m agent <claim>` on a claim whose payout comes out over $1,000 leaves it Waiting for sign-off, and signing off in the dashboard, checked with the Playwright MCP server, makes it Decided and paid
+- [x] `uv run -m agent` works the rest of the queue: no claim is left in progress, and the report gives the count in each state and each decision
+- [x] In the real runs, every reason is two or three sentences and names a section of the policy wording
+- [x] `npm run check` passes
 
 ## Not in the pilot
 
