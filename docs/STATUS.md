@@ -33,4 +33,6 @@ The agent uses `openai/gpt-6-luna` with low reasoning effort. Set `MODEL_NAME` i
 
 ## Start over
 
-Stop `npm run dev` with Ctrl+C, delete `undercover.db`, and run `npm run dev` again: the backend seeds a fresh queue of 25 waiting claims from `data/`. `UNDERCOVER_DB` points the backend at another database file.
+`uv run -m backend.seed` resets the database to a fresh queue of 25 waiting claims from `data/`, with no decisions, payments or steps. It works with the backend running or stopped. To keep the current work, copy `undercover.db` first, for example to `undercover-backup.db`.
+
+Or stop `npm run dev` with Ctrl+C, delete `undercover.db`, and run `npm run dev` again: the backend seeds a fresh queue when it starts. `UNDERCOVER_DB` points the backend at another database file.
