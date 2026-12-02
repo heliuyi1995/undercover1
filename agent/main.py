@@ -2,6 +2,7 @@
 
 import json
 import os
+from collections import Counter
 from typing import Any
 
 import httpx
@@ -60,6 +61,18 @@ def call(method: str, path: str, body: dict[str, Any] | None = None) -> str:
 def money(amount: float) -> str:
     """Format an amount in US dollars, such as $1,250.00."""
     return f"${amount:,.2f}"
+
+
+def queue_counts() -> str:
+    """Count the queue's claims by state and by decision."""
+    queue = fetch("GET", "/api/claims")
+    states = Counter(LABELS[c["status"]] for c in queue)
+    decisions = Counter(c["decision"] for c in queue if c["decision"])
+    made = ", ".join(f"{n} {d}" for d, n in decisions.most_common()) or "none"
+    return (
+        "Queue: " + ", ".join(f"{n} {s}" for s, n in states.most_common()) + "\n"
+        "Decisions: " + made
+    )
 
 
 def model() -> ChatOpenAI:

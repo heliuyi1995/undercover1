@@ -56,7 +56,7 @@ def test_a_payment_over_the_limit_is_refused_to_the_agent(api):
 def test_the_system_prompt_is_the_backends_instructions(api):
     model = stub(AIMessage(content="Nothing to do."))
     claim_agent.run_claim("CLM-1001", "thread-3", model)
-    instructions = api.get("/api/instructions").json()["instructions"]
+    instructions = api.get("/api/instructions").json()["claim"]
     system = model.received[0][0]
     assert system.type == "system"
     assert system.text == instructions

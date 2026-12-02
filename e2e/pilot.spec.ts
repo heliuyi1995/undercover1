@@ -97,8 +97,12 @@ test("the instructions page shows the agent's instructions", async ({
   page,
 }) => {
   await page.goto("/#/instructions");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText([
+    "Running the queue",
+    "Working a claim",
+  ]);
   await expect(
-    page.getByRole("heading", { name: "Working a claim" }),
+    page.getByRole("heading", { name: "The summary for the handlers" }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Reading guide" }),

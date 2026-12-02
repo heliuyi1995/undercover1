@@ -11,7 +11,7 @@ from backend import db
 
 # The only documents anyone can read through the API, by the id the agent uses.
 # It is a fixed list rather than a file name taken from the request, so no
-# request can ever reach another file in data/, such as the answer key in evals/.
+# request can ever reach another file in data/, such as the handlers' answer key.
 DOCUMENTS = {
     "policy_wording": ("Policy wording", "policy_wording.md"),
     "claims_manual": ("Claims manual", "claims_manual.md"),

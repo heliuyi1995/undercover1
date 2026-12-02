@@ -1,10 +1,16 @@
-"""Work claims from the command line: `uv run -m agent [CLAIM_ID ...]`."""
+"""Work the claims queue from the command line.
 
+uv run -m agent             the queue agent works every waiting claim
+uv run -m agent --cap 5     the queue agent works at most five claims
+uv run -m agent CLM-1001    the claim agent works that one claim
+"""
+
+import argparse
 import sys
-from collections import Counter
 
 from agent.claim_agent import release, work_claim
-from agent.main import LABELS, fetch
+from agent.main import fetch, queue_counts
+from agent.queue_agent import run_queue
 
 
 def recover() -> None:
@@ -20,25 +26,30 @@ def recover() -> None:
             print(release(claim["claim_id"], "recovery", problem), flush=True)
 
 
-def summary() -> str:
-    """Count the queue's claims by state and by decision."""
-    queue = fetch("GET", "/api/claims")
-    states = Counter(LABELS[c["status"]] for c in queue)
-    decisions = Counter(c["decision"] for c in queue if c["decision"])
-    return (
-        "Queue: " + ", ".join(f"{n} {s}" for s, n in states.most_common()) + "\n"
-        "Decisions: " + ", ".join(f"{n} {d}" for d, n in decisions.most_common())
+def main(argv: list[str]) -> None:
+    """Run the queue agent on the queue, or the claim agent on the claims named."""
+    parser = argparse.ArgumentParser(prog="uv run -m agent")
+    parser.add_argument(
+        "claim_ids", nargs="*", help="work only these claims, without the queue agent"
     )
-
-
-def main(claim_ids: list[str]) -> None:
-    """Work the claims given, or every waiting claim in queue order."""
+    parser.add_argument(
+        "--cap", type=int, help="the most claims the run may work (default: all)"
+    )
+    args = parser.parse_args(argv)
+    if args.cap is not None and args.cap < 1:
+        parser.error("--cap must be at least 1")
     recover()
-    queue = fetch("GET", "/api/claims")
-    ids = claim_ids or [c["claim_id"] for c in queue if c["status"] == "waiting"]
-    for claim_id in ids:
-        print(work_claim(claim_id), flush=True)
-    print(summary())
+    if args.claim_ids:
+        # One claim needs no plan, so the claim agent works it directly.
+        for claim_id in args.claim_ids:
+            print(work_claim(claim_id), flush=True)
+    else:
+        waiting = [c for c in fetch("GET", "/api/claims") if c["status"] == "waiting"]
+        if waiting:
+            print(run_queue(args.cap or len(waiting)), flush=True)
+        else:
+            print("No claims are waiting.")
+    print(queue_counts())
 
 
 if __name__ == "__main__":

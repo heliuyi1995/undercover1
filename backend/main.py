@@ -13,7 +13,8 @@ from pydantic import BaseModel, Field
 
 from backend import db, documents
 
-INSTRUCTIONS = Path(__file__).parent / "instructions" / "claim.md"
+# The agent's two sets of instructions: the queue agent's and the claim agent's.
+INSTRUCTIONS = Path(__file__).parent / "instructions"
 LABELS = {
     "waiting": "waiting",
     "in_progress": "in progress",
@@ -209,6 +210,7 @@ def list_claims(conn: Conn) -> list[dict[str, Any]]:
                 "claim_id": row["claim_id"],
                 "customer_name": row["customer_name"],
                 "claim_type": claim["claim_type"],
+                "submitted_on": claim["submitted_on"],
                 "amount_claimed": claim["amount_claimed"],
                 "status": row["status"],
                 "attempts": row["attempts"],
@@ -257,15 +259,18 @@ def list_handlers(conn: Conn) -> list[dict[str, Any]]:
 
 @app.get("/api/instructions", operation_id="get_instructions")
 def get_instructions(conn: Conn) -> dict[str, str]:
-    """Get the agent's instructions, with the contents of the documents it reads."""
-    # The instructions carry only the contents of the wording and the manual.
-    # The agent reads the sections it needs with read_section, below.
-    text = (
-        INSTRUCTIONS.read_text(encoding="utf-8")
-        .replace("{payout_limit}", money(payout_limit(conn)))
-        .replace("{contents}", documents.contents())
-    )
-    return {"instructions": text}
+    """Get the instructions for running the queue and for working a claim."""
+    # The claim instructions carry only the contents of the wording and the
+    # manual. The claim agent reads the sections it needs with read_section.
+    filled = {}
+    for name in ("queue", "claim"):
+        filled[name] = (
+            (INSTRUCTIONS / f"{name}.md")
+            .read_text(encoding="utf-8")
+            .replace("{payout_limit}", money(payout_limit(conn)))
+            .replace("{contents}", documents.contents())
+        )
+    return filled
 
 
 @app.get("/api/documents/{document_id}/sections/{section}", operation_id="read_section")

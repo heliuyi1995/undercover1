@@ -173,7 +173,13 @@ export function getLatestRun(): Promise<Run | null> {
   return getJson<Run | null>("/api/runs/latest");
 }
 
-export async function getInstructions(): Promise<string> {
-  const body = await getJson<{ instructions: string }>("/api/instructions");
-  return body.instructions;
+// The agent's two sets of instructions, as Markdown: for the queue agent that
+// runs the queue, and for the claim agent that works each claim.
+export interface Instructions {
+  queue: string;
+  claim: string;
+}
+
+export function getInstructions(): Promise<Instructions> {
+  return getJson<Instructions>("/api/instructions");
 }

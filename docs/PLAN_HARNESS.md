@@ -178,22 +178,22 @@ Builds items 1, 2, 3 and 7 of the brief, and the check for missed claims from it
 
 Success criteria:
 
-- [ ] `uv run pytest agent` passes with stub models for both agents
-- [ ] A scripted run capped at 2 works two claims. A third `work_claim` is refused with the cap's message, and the other 23 claims stay waiting
-- [ ] A test finds the to-do list the stub writes saved in the run, and each later list replacing it
-- [ ] A scripted run where one claim's worker crashes works the next claim and finishes, so one bad claim does not stop the run
-- [ ] A scripted run where a claim fails once works it again later in the same run and decides it, and the cap counts it once
-- [ ] A scripted run where a claim fails twice leaves it for a handler and still finishes
-- [ ] A scripted `finish_run` with a waiting claim still within the cap is refused, naming the claim. After `work_claim` on that claim, `finish_run` succeeds and the run has its summary
-- [ ] A scripted queue agent that stops without `finish_run` has its run ended by the command line with a summary that says it stopped early
-- [ ] A test finds that the claim agent's first model call on its second claim holds only the system prompt and one user message, with nothing from the first claim, and that `work_claim` returns a single line
-- [ ] A test finds every step of a claim worked in a queue run recorded on that claim
-- [ ] A test shows the queue agent's tools are exactly the four, and none of them reads a claim's story, decides or pays
-- [ ] Tests of the command line: `--cap 3` starts a run capped at 3; no arguments starts a run capped at the number of waiting claims; a claim id works that claim and starts no run
-- [ ] A test of `get_instructions` finds both sets of instructions, with the cap, the to-do list and the summary in the queue agent's
-- [ ] `git grep -n -E "evals|security" -- backend agent ':!*/tests/*'` finds nothing
-- [ ] `npx vitest run --root dashboard` and `npm run e2e` pass, with the instructions page showing both sets under their headings
-- [ ] `npm run check:python` and `npm run check:ts` pass
+- [x] `uv run pytest agent` passes with stub models for both agents
+- [x] A scripted run capped at 2 works two claims. A third `work_claim` is refused with the cap's message, and the other 23 claims stay waiting
+- [x] A test finds the to-do list the stub writes saved in the run, and each later list replacing it
+- [x] A scripted run where one claim's worker crashes works the next claim and finishes, so one bad claim does not stop the run
+- [x] A scripted run where a claim fails once works it again later in the same run and decides it, and the cap counts it once
+- [x] A scripted run where a claim fails twice leaves it for a handler and still finishes
+- [x] A scripted `finish_run` with a waiting claim still within the cap is refused, naming the claim. After `work_claim` on that claim, `finish_run` succeeds and the run has its summary
+- [x] A scripted queue agent that stops without `finish_run` has its run ended by the command line with a summary that says it stopped early
+- [x] A test finds that the claim agent's first model call on its second claim holds only the system prompt and one user message, with nothing from the first claim, and that `work_claim` returns a single line
+- [x] A test finds every step of a claim worked in a queue run recorded on that claim
+- [x] A test shows the queue agent's tools are exactly the four, and none of them reads a claim's story, decides or pays
+- [x] Tests of the command line: `--cap 3` starts a run capped at 3; no arguments starts a run capped at the number of waiting claims; a claim id works that claim and starts no run
+- [x] A test of `get_instructions` finds both sets of instructions, with the cap, the to-do list and the summary in the queue agent's
+- [x] `git grep -n -E "evals|security" -- backend agent ':!*/tests/*'` finds nothing
+- [x] `npx vitest run --root dashboard` and `npm run e2e` pass, with the instructions page showing both sets under their headings
+- [x] `npm run check:python` and `npm run check:ts` pass
 
 ## Phase 5: the docs, the trial run and the full check
 

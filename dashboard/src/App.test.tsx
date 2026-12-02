@@ -33,7 +33,7 @@ it("shows the queue first and follows the header's links", async () => {
     if (url === "/api/claims") return json([item()]);
     if (url === "/api/runs/latest") return json(null);
     if (url === "/api/instructions") {
-      return json({ instructions: "# The UnderCover Agent" });
+      return json({ queue: "# Running the queue", claim: "# Working a claim" });
     }
     return json({ detail: "Not found" }, 404);
   });
@@ -46,7 +46,7 @@ it("shows the queue first and follows the header's links", async () => {
   ).toBe("page");
   go("#/instructions");
   expect(
-    await screen.findByRole("heading", { name: "The UnderCover Agent" }),
+    await screen.findByRole("heading", { name: "Running the queue" }),
   ).toBeDefined();
   expect(
     screen

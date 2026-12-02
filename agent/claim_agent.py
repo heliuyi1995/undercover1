@@ -91,7 +91,7 @@ def claim_tools(claim_id: str, policy_id: str, customer_id: str) -> list[BaseToo
 
 def run_claim(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -> str:
     """Run the agent on one claim, posting each step, and return its final reply."""
-    instructions = fetch("GET", "/api/instructions")["instructions"]
+    instructions = fetch("GET", "/api/instructions")["claim"]
     claim = fetch("POST", f"/api/claims/{claim_id}/start")
     # Middleware wraps every model call: the first retries a call that fails,
     # the second stops the agent once it has made MAX_MODEL_CALLS calls.

@@ -1,17 +1,22 @@
 # Status
 
-The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PLAN_HARNESS.md` is being built: Phases 1 to 3 are done.
+The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PLAN_HARNESS.md` is being built: Phases 1 to 4 are done.
 
-- `backend/`: FastAPI on SQLite. `backend/db.py` creates `undercover.db` at the repo root and seeds it from `data/` the first time the backend starts, and never again, so a restart keeps the work done. A database from the pilot gains the `attempts` column when the backend starts. Read routes: `GET /api/claims`, `/api/claims/{claim_id}`, `/api/policies/{policy_id}`, `/api/customers/{customer_id}/history`, `/api/handlers`, `/api/claims/{claim_id}/steps`, `/api/instructions`, `/api/documents/{document_id}/sections/{section}` and `/api/health`. Actions: `POST /api/claims/{claim_id}/start`, `/release`, `/steps`, `/decision`, `/payment` and `/sign-off`. Runs: `POST /api/runs` starts a run with its cap, `PUT /api/runs/{run_id}/todos` replaces its to-do list, `POST /api/runs/{run_id}/finish` ends it with a summary, and `GET /api/runs/latest` reads the newest run. The backend refuses a payment over the $1,000 limit in `data/company.json` until a handler with the authority signs off, and checks every decision before it records it. It starts only a waiting claim and counts each attempt, refuses a second decision or a second payment, and releases a claim the agent could not finish: back to waiting after its first failed attempt, left for a handler after its second, with the problem recorded as a step. It never reads `data/evals/`.
+- `backend/`: FastAPI on SQLite. `backend/db.py` creates `undercover.db` at the repo root and seeds it from `data/` the first time the backend starts, and never again, so a restart keeps the work done. A database from the pilot gains the `attempts` column and the `runs` table when the backend starts.
+  - Read routes: `GET /api/claims`, `/api/claims/{claim_id}`, `/api/policies/{policy_id}`, `/api/customers/{customer_id}/history`, `/api/handlers`, `/api/claims/{claim_id}/steps`, `/api/instructions`, `/api/documents/{document_id}/sections/{section}`, `/api/runs/latest` and `/api/health`.
+  - Claim actions: `POST /api/claims/{claim_id}/start`, `/release`, `/steps`, `/decision`, `/payment` and `/sign-off`. The backend refuses a payment over the $1,000 limit in `data/company.json` until a handler with the authority signs off, and checks every decision before it records it. It starts only a waiting claim and counts each attempt, refuses a second decision or a second payment, and releases a claim the agent could not finish: back to waiting after its first failed attempt, left for a handler after its second, with the problem recorded as a step.
+  - Runs: `POST /api/runs` starts a run with its cap, `PUT /api/runs/{run_id}/todos` replaces its to-do list, and `POST /api/runs/{run_id}/finish` ends it with a summary.
+  - It never reads `data/evals/`.
 - `backend/documents.py`: cuts the policy wording and the claims manual into numbered sections at their `## ` headings. Only these two documents can be read, one section at a time.
-- `backend/instructions/claim.md`: the agent's instructions for working a claim, with a reading guide. The backend fills in the contents of both documents, their introductions and section titles, rather than the documents themselves.
+- `backend/instructions/`: the agent's instructions, served by `GET /api/instructions`. `queue.md` is for running the queue. `claim.md` is for working a claim, with a reading guide; the backend fills in the contents of both documents, their introductions and section titles, rather than the documents themselves.
 - `agent/`: the UnderCover Agent on LangChain's `create_agent` and OpenRouter. It reaches the backend only through the API.
   - `agent/main.py`: what the agent's parts share: the backend client, the model with a two-minute timeout, the retry of a failed model call (twice, with a doubling pause), and the steps.
+  - `agent/queue_agent.py`: the queue agent, with four tools: `get_queue`, `write_todos`, `work_claim` and `finish_run`. It plans the run as a to-do list, hands each claim to a claim agent, one at a time, and ends with a summary for the handlers. `work_claim` refuses a new claim once the run's cap is used, and `finish_run` refuses while a claim within the cap is still waiting. It stops after 10 + 4 × cap model calls; a run it leaves open is ended with a summary that says it stopped early. `run_queue(cap)` runs it.
   - `agent/claim_agent.py`: the claim agent, with six tools tied to the claim it works: `get_claim`, `get_policy`, `get_claim_history`, `read_section`, `record_decision` and `pay_claim`. It posts each step as it works, records each section it reads as a `read` step, and stops after 20 model calls. `run_claim(claim_id, thread_id)` runs it; `work_claim(claim_id)` runs it from a clean start, releases the claim if it could not finish, and reports in one line.
 - `dashboard/`: React, Vite and TypeScript in the UnderCover brand, light and dark, with a small hash router.
-  - `#/`: the queue, every claim in order with its state, decision and payout, and the count in each state, including Left for a handler. Above them, the current run: when it started, its cap, how many items are done, its to-do list with each item's status, and the summary once it finishes. It refreshes every two seconds, so the list moves as the agent works.
+  - `#/`: the current run, with when it started, its cap, how many items are done, its to-do list with each item's status, and the summary once it finishes; the count of claims in each state, including Left for a handler; and every claim in order with its state, decision and payout. It refreshes every two seconds, so the list moves as the agent works.
   - `#/claims/<id>`: one claim in full: the story, items, documents, policy and earlier claims; the decision with its reason, section and payout; the sections of the wording and the manual the agent read; the agent's steps, each opening to its detail, with any failed attempt as a Problem; and, for a payout over the limit, the sign-off by a handler with the authority. A claim left for a handler says so. It refreshes every two seconds, so the steps appear as the agent works.
-  - `#/instructions`: the agent's instructions with the contents of the wording and the manual, rendered with `react-markdown`, read only.
+  - `#/instructions`: the instructions for running the queue and for working a claim, rendered with `react-markdown`, read only.
 - `e2e/`: Playwright tests of the queue, a worked claim, steps arriving live, the sign-off, a claim left for a handler, the sections read, a run's to-do list being ticked off, and the instructions. They run their own backend on port 8001 with a fresh database and their own dashboard on port 5174, so they never touch `undercover.db`.
 
 ## Set up
@@ -23,10 +28,12 @@ The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PL
 
 1. `npm run dev` starts the backend on http://localhost:8000 and the dashboard on http://localhost:5173. The API's own docs are at http://localhost:8000/docs.
 2. In a second terminal, with `npm run dev` running:
-   - `uv run -m agent` works every waiting claim in queue order, printing one line for each, then the count of claims in each state and with each decision.
-   - `uv run -m agent CLM-1001` works one claim.
+   - `uv run -m agent --cap 5` starts a run of the queue agent on at most five claims, leaving the rest waiting. It prints the line for each claim as it is worked, then the run's summary and the count of claims in each state and with each decision. Use a cap for trials, so they cost little.
+   - `uv run -m agent` starts a run on every waiting claim.
+   - `uv run -m agent CLM-1001` works one claim with the claim agent alone, with no run or to-do list.
    - Before it starts, each releases any claim a run that stopped partway left in progress.
-3. A payout over $1,000 waits for sign-off: open the claim in the dashboard, choose a handler and press Sign off.
+3. Open http://localhost:5173 to watch the run's to-do list fill in and get ticked off, and open a claim to watch its steps and the sections the agent reads.
+4. A payout over $1,000 waits for sign-off: open the claim in the dashboard, choose a handler and press Sign off.
 
 The agent uses `deepseek/deepseek-v4.1-flash` with low reasoning effort. Set `MODEL_NAME` in `.env`, such as `openrouter/free`, to use another model.
 

@@ -1,49 +1,77 @@
+import pytest
+
 from agent import __main__ as cli
 from agent import claim_agent
 from agent.main import fetch
 from agent.tests.stubs import DECLINE
 
 
-def decline_or_fail(failing: str):
-    """A stand-in for the claim agent: declines each claim, but fails on one."""
-    worked = []
+@pytest.fixture
+def declines(monkeypatch):
+    """A stand-in for the claim agent that declines each claim it works."""
 
     def run_claim(claim_id, thread_id, llm=None):
-        worked.append(claim_id)
         fetch("POST", f"/api/claims/{claim_id}/start")
-        if claim_id == failing:
-            raise ConnectionError("the network dropped")
         fetch("POST", f"/api/claims/{claim_id}/decision", DECLINE)
 
-    return run_claim, worked
+    monkeypatch.setattr(claim_agent, "run_claim", run_claim)
 
 
-def test_the_cli_works_waiting_claims_in_order_past_a_failure(api, monkeypatch, capsys):
+@pytest.fixture
+def caps(monkeypatch):
+    """A stand-in for the queue agent that keeps the cap of each run."""
+    seen: list[int] = []
+
+    def run_queue(cap):
+        seen.append(cap)
+        return "Summary."
+
+    monkeypatch.setattr(cli, "run_queue", run_queue)
+    return seen
+
+
+def test_a_named_claim_is_worked_without_a_run(api, declines, capsys):
+    cli.main(["CLM-1001"])
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == "CLM-1001: decline $0.00"
+    assert "Decisions: 1 decline" in out
+    assert api.get("/api/runs/latest").json() is None
+
+
+def test_no_arguments_runs_the_queue_capped_at_every_waiting_claim(api, caps, capsys):
     for claim_id in ("CLM-1002", "CLM-1004"):
         api.post(f"/api/claims/{claim_id}/start")
         api.post(f"/api/claims/{claim_id}/decision", json=DECLINE)
-    run_claim, worked = decline_or_fail("CLM-1003")
-    monkeypatch.setattr(claim_agent, "run_claim", run_claim)
     cli.main([])
+    assert caps == [23]
     out = capsys.readouterr().out
-    assert worked[:3] == ["CLM-1001", "CLM-1003", "CLM-1005"]
-    assert len(worked) == 23
-    assert "CLM-1001: decline $0.00" in out
-    assert (
-        "CLM-1003: attempt 1 failed (ConnectionError: the network dropped),"
-        " back in the queue"
-    ) in out
-    # No claim is left in progress: the failed one is waiting to be tried again.
-    assert "Queue: 24 decided, 1 waiting" in out
-    assert "Decisions: 24 decline" in out
+    assert out.splitlines()[0] == "Summary."
+    assert "Queue: 23 waiting, 2 decided" in out
+
+
+def test_cap_limits_the_run(api, caps):
+    cli.main(["--cap", "3"])
+    assert caps == [3]
+
+
+def test_the_cap_must_be_at_least_one(api, caps):
+    with pytest.raises(SystemExit):
+        cli.main(["--cap", "0"])
+    assert caps == []
+
+
+def test_nothing_to_do_when_no_claim_is_waiting(api, declines, caps, capsys):
+    for claim in api.get("/api/claims").json():
+        claim_agent.work_claim(claim["claim_id"])
+    cli.main([])
+    assert caps == []
+    assert "No claims are waiting." in capsys.readouterr().out
 
 
 def test_the_cli_releases_a_claim_an_earlier_run_left_in_progress(
-    api, monkeypatch, capsys
+    api, declines, capsys
 ):
     api.post("/api/claims/CLM-1005/start")
-    run_claim, _ = decline_or_fail("none")
-    monkeypatch.setattr(claim_agent, "run_claim", run_claim)
     cli.main(["CLM-1001"])
     out = capsys.readouterr().out
     assert out.splitlines()[0] == (

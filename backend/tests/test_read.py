@@ -18,6 +18,7 @@ def test_queue_is_seeded_in_order(client):
         "claim_id": "CLM-1001",
         "customer_name": "Maya Patel",
         "claim_type": "trip_delay",
+        "submitted_on": SOURCE_CLAIMS[0]["submitted_on"],
         "amount_claimed": 420.0,
         "status": "waiting",
         "attempts": 0,

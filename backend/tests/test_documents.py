@@ -54,7 +54,7 @@ def test_an_unknown_section_is_not_found(client):
 
 
 def test_the_instructions_carry_the_contents_not_the_documents(client):
-    text = client.get("/api/instructions").json()["instructions"]
+    text = client.get("/api/instructions").json()["claim"]
     assert "$1,000.00" in text
     assert "## Reading guide" in text
     assert "read_section" in text
@@ -68,4 +68,17 @@ def test_the_instructions_carry_the_contents_not_the_documents(client):
     # Not the sections themselves: the agent reads those when it needs them.
     assert "We start with the eligible amount of each item or expense" not in text
     assert "third claim within any 12 month period" not in text
+    assert "{" not in text
+
+
+def test_the_instructions_for_running_the_queue(client):
+    instructions = client.get("/api/instructions").json()
+    assert set(instructions) == {"queue", "claim"}
+    text = instructions["queue"]
+    assert text.startswith("# Running the queue")
+    for tool in ("get_queue", "write_todos", "work_claim", "finish_run"):
+        assert tool in text
+    assert "cap" in text
+    assert "## The summary for the handlers" in text
+    assert "$1,000.00" in text
     assert "{" not in text

@@ -8,11 +8,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const INSTRUCTIONS = `# The UnderCover Agent
+const QUEUE = `# Running the queue
 
-Decide by the policy wording alone.
+Plan the run with \`write_todos\`.
+`;
 
-## 1. Your plan
+const CLAIM = `# Working a claim
+
+Decide by the policy wording and the claims manual.
+
+## The documents
 
 | Benefit | Economy | Premium |
 |---|---|---|
@@ -21,17 +26,16 @@ Decide by the policy wording alone.
 <script>alert("no")</script>
 `;
 
-it("renders the instructions as a formatted document, read only", async () => {
-  stubApi(() => json({ instructions: INSTRUCTIONS }));
+it("renders both sets of instructions as documents, read only", async () => {
+  stubApi(() => json({ queue: QUEUE, claim: CLAIM }));
   const { container } = render(<InstructionsPage />);
+  const headings = await screen.findAllByRole("heading", { level: 1 });
+  expect(headings.map((h) => h.textContent)).toEqual([
+    "Running the queue",
+    "Working a claim",
+  ]);
   expect(
-    await screen.findByRole("heading", {
-      level: 1,
-      name: "The UnderCover Agent",
-    }),
-  ).toBeDefined();
-  expect(
-    screen.getByRole("heading", { level: 2, name: "1. Your plan" }),
+    screen.getByRole("heading", { level: 2, name: "The documents" }),
   ).toBeDefined();
   const table = screen.getByRole("table");
   expect(

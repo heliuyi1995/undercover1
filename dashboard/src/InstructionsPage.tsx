@@ -8,7 +8,8 @@ export function InstructionsPage() {
   return (
     <section>
       <p className="lead">
-        What the UnderCover Agent is told before it works a claim. Read only.
+        What the UnderCover Agent is told: how to run the queue, and how to work
+        each claim. Read only.
       </p>
       {error && (
         <p className="alert" role="alert">
@@ -16,9 +17,14 @@ export function InstructionsPage() {
         </p>
       )}
       {data ? (
-        <article className="panel prose">
-          <Markdown remarkPlugins={[remarkGfm]}>{data}</Markdown>
-        </article>
+        <>
+          <article className="panel prose">
+            <Markdown remarkPlugins={[remarkGfm]}>{data.queue}</Markdown>
+          </article>
+          <article className="panel prose">
+            <Markdown remarkPlugins={[remarkGfm]}>{data.claim}</Markdown>
+          </article>
+        </>
       ) : (
         !error && <p className="muted">Loading the instructions.</p>
       )}
