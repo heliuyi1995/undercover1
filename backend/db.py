@@ -63,6 +63,8 @@ def connect() -> sqlite3.Connection:
     """Open the database, with rows that read like dictionaries."""
     conn = sqlite3.connect(path(), check_same_thread=False)
     conn.row_factory = sqlite3.Row
+    # SQLite checks the REFERENCES in the tables only when this is switched on.
+    conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 

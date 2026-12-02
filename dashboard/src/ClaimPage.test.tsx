@@ -274,6 +274,27 @@ it("signs off once and shows the claim decided and paid", async () => {
   expect(screen.queryByRole("button", { name: /Sign off/ })).toBeNull();
 });
 
+it("does not sign off again once a sign-off has gone through", async () => {
+  const signOff = vi.fn(() => json(waitingForSignOff()));
+  // The page has not caught up yet: the claim still reads as waiting.
+  stubClaimApi({ claim: () => waitingForSignOff(), signOff });
+  render(<ClaimPage claimId="CLM-1001" refreshMs={60_000} />);
+  const button = await screen.findByRole("button", {
+    name: "Sign off $1,200.00",
+  });
+  fireEvent.change(screen.getByRole("combobox", { name: /Handler/ }), {
+    target: { value: "HND-02" },
+  });
+  fireEvent.click(button);
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(signOff).toHaveBeenCalledTimes(1);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(button);
+  expect(signOff).toHaveBeenCalledTimes(1);
+});
+
 it("shows the backend's refusal", async () => {
   stubClaimApi({
     claim: () => waitingForSignOff(),
@@ -303,6 +324,6 @@ it("says when the backend cannot be reached", async () => {
   );
   render(<ClaimPage claimId="CLM-1001" />);
   expect((await screen.findByRole("alert")).textContent).toContain(
-    "Cannot reach the backend",
+    "Cannot load the claim from the backend",
   );
 });

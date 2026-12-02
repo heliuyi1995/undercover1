@@ -1,3 +1,4 @@
+import itertools
 import json
 from types import SimpleNamespace
 
@@ -152,6 +153,58 @@ def test_the_run_cannot_end_before_its_cap_is_used(api, claims):
     assert run["summary"] == "Two claims declined."
     # A finished run's list can no longer change.
     assert seen[4][1] == f"Refused: Run {run['run_id']} has finished"
+
+
+def test_two_claims_asked_for_in_one_turn_are_worked_one_at_a_time(api, claims):
+    model = stub(
+        calls(
+            ("work_claim", {"claim_id": "CLM-1001"}),
+            ("work_claim", {"claim_id": "CLM-1002"}),
+        ),
+        finish(),
+        DONE,
+    )
+    queue_agent.run_queue(1, model)
+    # LangChain runs both at once; whichever goes first fills the cap of 1.
+    assert len(claims.worked) == 1
+    lines = [text for name, text in results(model) if name == "work_claim"]
+    refused = [line for line in lines if line.startswith("Refused: this run's cap")]
+    assert len(refused) == 1
+
+
+def test_the_run_cannot_finish_while_a_claim_is_worked_nor_start_one_after(
+    api, monkeypatch
+):
+    run_id = api.post("/api/runs", json={"cap": 1}).json()["run_id"]
+    tools = {t.name: t for t in queue_agent.queue_tools(run_id, cap=1)}
+    answers = []
+
+    def run_claim(claim_id, thread_id, llm=None):
+        # While this claim is worked, the model also asks to finish the run.
+        answers.append(tools["finish_run"].invoke({"summary": "Too early."}))
+        fetch("POST", f"/api/claims/{claim_id}/start")
+        fetch("POST", f"/api/claims/{claim_id}/decision", DECLINE)
+
+    monkeypatch.setattr(claim_agent, "run_claim", run_claim)
+    tools["work_claim"].invoke({"claim_id": "CLM-1001"})
+    assert answers == [
+        "Refused: a claim is still being worked. Wait for its line, then finish"
+        " the run."
+    ]
+    summary = {"summary": "One claim declined."}
+    assert tools["finish_run"].invoke(summary) == "The run is finished."
+    assert tools["work_claim"].invoke({"claim_id": "CLM-1002"}) == (
+        "Refused: the run is finished, so CLM-1002 stays waiting"
+    )
+
+
+def test_a_queue_agent_that_never_stops_is_cut_off(api):
+    endless = (calls(("get_queue", {})) for _ in itertools.count())
+    model = StubModel(messages=endless, received=[])
+    summary = queue_agent.run_queue(1, model)
+    assert len(model.received) == queue_agent.max_model_calls(1)
+    assert "ModelCallLimitExceededError" in summary
+    assert api.get("/api/runs/latest").json()["finished_at"]
 
 
 def test_work_claim_refuses_an_unknown_claim(api, claims):

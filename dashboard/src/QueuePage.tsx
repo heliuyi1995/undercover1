@@ -31,8 +31,8 @@ export function QueuePage({
       <h1>Claims queue</h1>
       {error && (
         <p className="alert" role="alert">
-          Cannot reach the backend. The queue refreshes on its own once it is
-          back.
+          Cannot load the queue from the backend. It refreshes on its own once
+          the backend answers.
         </p>
       )}
       {data ? (

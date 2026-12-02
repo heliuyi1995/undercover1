@@ -96,7 +96,7 @@ it("says when the backend cannot be reached", async () => {
   );
   render(<QueuePage />);
   expect((await screen.findByRole("alert")).textContent).toContain(
-    "Cannot reach the backend",
+    "Cannot load the queue from the backend",
   );
   expect(screen.queryByRole("table")).toBeNull();
 });
@@ -104,7 +104,9 @@ it("says when the backend cannot be reached", async () => {
 it("says so when the backend answers with an error", async () => {
   stubApi(() => json({ detail: "Database is locked" }, 500));
   render(<QueuePage />);
-  expect(await screen.findByRole("alert")).toBeDefined();
+  expect((await screen.findByRole("alert")).textContent).toContain(
+    "Cannot load the queue from the backend",
+  );
 });
 
 const PLAN: Todo[] = [

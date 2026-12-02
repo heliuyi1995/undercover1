@@ -1,21 +1,34 @@
 import { type APIRequestContext, expect, test } from "@playwright/test";
 
+// The tests share one database and run in order, one at a time. The first
+// checks the fresh queue, so it must stay first; each later test works claims
+// of its own, so none depends on what another did.
+
 // Tests never call a model, so these act as the agent through the API.
+async function start(request: APIRequestContext, claimId: string) {
+  expect((await request.post(`/api/claims/${claimId}/start`)).ok()).toBe(true);
+}
+
 async function work(
   request: APIRequestContext,
   claimId: string,
   decision: Record<string, unknown>,
 ) {
-  expect((await request.post(`/api/claims/${claimId}/start`)).ok()).toBe(true);
+  await start(request, claimId);
   const response = await request.post(`/api/claims/${claimId}/decision`, {
     data: decision,
   });
   expect(response.ok()).toBe(true);
 }
 
-async function step(request: APIRequestContext, claimId: string, text: string) {
+async function step(
+  request: APIRequestContext,
+  claimId: string,
+  text: string,
+  kind = "tool_call",
+) {
   const response = await request.post(`/api/claims/${claimId}/steps`, {
-    data: { thread_id: "e2e", kind: "tool_call", text },
+    data: { thread_id: "e2e", kind, text },
   });
   expect(response.ok()).toBe(true);
 }
@@ -60,7 +73,7 @@ test("steps appear on an open claim page without a reload", async ({
   await page.evaluate(() => {
     document.body.dataset.loaded = "once";
   });
-  await request.post("/api/claims/CLM-1003/start");
+  await start(request, "CLM-1003");
   await step(request, "CLM-1003", "get_policy({})");
   await expect(page.locator(".steps summary")).toContainText("get_policy({})");
   await expect(page.locator(".claim-title")).toContainText("In progress");
@@ -111,7 +124,7 @@ test("the instructions page shows the agent's instructions", async ({
   await expect(
     page.getByRole("heading", { name: "Claims manual: claims_manual" }),
   ).toBeVisible();
-  await expect(page.getByRole("table").nth(1)).toContainText("Repeat claims");
+  await expect(page.getByRole("cell", { name: "Repeat claims" })).toBeVisible();
 });
 
 test("a claim that fails twice is left for a handler", async ({
@@ -119,7 +132,7 @@ test("a claim that fails twice is left for a handler", async ({
   request,
 }) => {
   for (const reason of ["ReadTimeout: no answer", "ConnectError: no network"]) {
-    expect((await request.post("/api/claims/CLM-1005/start")).ok()).toBe(true);
+    await start(request, "CLM-1005");
     const released = await request.post("/api/claims/CLM-1005/release", {
       data: { thread_id: "e2e", reason },
     });
@@ -145,15 +158,12 @@ test("the claim page lists the sections the agent read", async ({
   page,
   request,
 }) => {
-  await request.post("/api/claims/CLM-1004/start");
+  await start(request, "CLM-1004");
   for (const text of [
     "Policy wording, 5. Baggage and Personal Effects\n\nWe pay for loss.",
     "Claims manual, 7. Interpretation notes\n\nThese notes record.",
   ]) {
-    const response = await request.post("/api/claims/CLM-1004/steps", {
-      data: { thread_id: "e2e", kind: "read", text },
-    });
-    expect(response.ok()).toBe(true);
+    await step(request, "CLM-1004", text, "read");
   }
   await page.goto("/#/claims/CLM-1004");
   const reads = page.locator(".reads li");

@@ -22,7 +22,7 @@ const TODO_CLASS: Record<TodoStatus, string> = {
 export function RunPanel({ run }: Readonly<{ run: Run | null }>) {
   return (
     <div className="panel">
-      <h2>Current run</h2>
+      <h2>Latest run</h2>
       {run ? (
         <RunDetail run={run} />
       ) : (

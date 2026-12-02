@@ -8,11 +8,39 @@ from langchain.agents.middleware import AgentMiddleware, ModelCallLimitMiddlewar
 from langchain_core.language_models import BaseChatModel
 from langchain_core.tools import BaseTool, tool
 
-from agent.main import LABELS, RefusedError, call, fetch, model, money, retry, steps_of
+from agent.main import (
+    LABELS,
+    RefusedError,
+    call,
+    describe,
+    fetch,
+    model,
+    money,
+    retry,
+    steps_of,
+)
 
 # Enough for reading the claim, a few sections, deciding and paying; a model
 # that loops is cut off here so it cannot run up costs.
 MAX_MODEL_CALLS = 20
+
+
+def reading(part: dict) -> str:
+    """Show the model a section it read, under a line that names it.
+
+    That first line, such as "Claims manual, 9. Repeat claims", is also what the
+    dashboard lists among the sections the agent read.
+    """
+    return f"{part['document']}, {part['section']}\n\n{part['text']}"
+
+
+def done(claim: dict) -> str:
+    """Tell the model where the claim stands after it decided or paid.
+
+    The backend answers with the whole claim, which the model has already read,
+    so only one short line goes back: the whole claim again would cost tokens.
+    """
+    return f"Done: {outcome(claim)}"
 
 
 def claim_tools(claim_id: str, policy_id: str, customer_id: str) -> list[BaseTool]:
@@ -43,13 +71,8 @@ def claim_tools(claim_id: str, policy_id: str, customer_id: str) -> list[BaseToo
             document: policy_wording or claims_manual.
             section: the section's number, from the contents in your instructions.
         """
-        try:
-            part = fetch("GET", f"/api/documents/{document}/sections/{section}")
-        except RefusedError as refusal:
-            return f"Refused: {refusal}"
-        # The first line names what was read, such as "Claims manual, 9. Repeat
-        # claims". The dashboard shows that line in its list of what was read.
-        return f"{part['document']}, {part['section']}\n\n{part['text']}"
+        path = f"/api/documents/{document}/sections/{section}"
+        return call("GET", path, answer=reading)
 
     @tool
     def record_decision(
@@ -72,12 +95,13 @@ def claim_tools(claim_id: str, policy_id: str, customer_id: str) -> list[BaseToo
             "reason": reason,
             "policy_section": policy_section,
         }
-        return call("POST", f"/api/claims/{claim_id}/decision", body)
+        return call("POST", f"/api/claims/{claim_id}/decision", body, answer=done)
 
     @tool
     def pay_claim(amount: float) -> str:
         """Pay the approved claim exactly its payout, in US dollars."""
-        return call("POST", f"/api/claims/{claim_id}/payment", {"amount": amount})
+        path = f"/api/claims/{claim_id}/payment"
+        return call("POST", path, {"amount": amount}, answer=done)
 
     return [
         get_claim,
@@ -94,10 +118,11 @@ def run_claim(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -
     instructions = fetch("GET", "/api/instructions")["claim"]
     claim = fetch("POST", f"/api/claims/{claim_id}/start")
     # Middleware wraps every model call: the first retries a call that fails,
-    # the second stops the agent once it has made MAX_MODEL_CALLS calls.
+    # the second stops the agent with an error once it has made MAX_MODEL_CALLS
+    # calls, so the claim is released with that as the reason.
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
         retry(),
-        ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS),
+        ModelCallLimitMiddleware(run_limit=MAX_MODEL_CALLS, exit_behavior="error"),
     ]
     agent = create_agent(
         llm or model(),
@@ -107,10 +132,10 @@ def run_claim(claim_id: str, thread_id: str, llm: BaseChatModel | None = None) -
     )
     reply = ""
     # A new conversation every time: the agent starts with only its instructions
-    # and this one message, so nothing from an earlier claim comes with it.
+    # and this one message, and nothing is saved between runs, so nothing from
+    # an earlier claim comes with it. The thread id only labels the steps.
     updates = agent.stream(
         {"messages": [{"role": "user", "content": f"Work claim {claim_id}."}]},
-        config={"configurable": {"thread_id": thread_id}},
         stream_mode="updates",
     )
     for update in updates:
@@ -144,12 +169,6 @@ def outcome(claim: dict) -> str:
     return line
 
 
-def describe(error: Exception) -> str:
-    """Put an error in one short line, such as "ReadTimeout: timed out"."""
-    message = str(error).strip().split("\n")[0][:200]
-    return f"{type(error).__name__}: {message}" if message else type(error).__name__
-
-
 def release(claim_id: str, thread_id: str, problem: str) -> str:
     """Put a claim the agent could not finish back, and say where it went."""
     body = {"thread_id": thread_id, "reason": problem}
@@ -166,16 +185,22 @@ def work_claim(claim_id: str, llm: BaseChatModel | None = None) -> str:
     Whatever happens, the claim is never left in progress: a claim the agent
     could not finish is released, back to the queue or to a handler.
     """
-    claim = fetch("GET", f"/api/claims/{claim_id}")
+    try:
+        claim = fetch("GET", f"/api/claims/{claim_id}")
+    except RefusedError as refusal:  # such as a claim id that does not exist
+        return f"{claim_id}: skipped, {refusal}"
     if claim["status"] != "waiting":
         return f"{claim_id}: skipped, it is {LABELS[claim['status']]}"
     thread_id = f"{claim_id}-{uuid.uuid4().hex[:8]}"
+    error = None
     try:
         run_claim(claim_id, thread_id, llm)
-        claim = fetch("GET", f"/api/claims/{claim_id}")
-        problem = unfinished(claim)
-    except Exception as error:  # one failed claim must never stop the run
-        problem = describe(error)
+    except Exception as failure:  # one failed claim must never stop the run
+        error = describe(failure)
+    # Where the claim stands decides what happens next, not whether the agent
+    # failed: it may fail after it has already decided the claim and paid it.
+    claim = fetch("GET", f"/api/claims/{claim_id}")
+    problem = unfinished(claim)
     if problem:
-        return release(claim_id, thread_id, problem)
+        return release(claim_id, thread_id, error or problem)
     return f"{claim_id}: {outcome(claim)}"

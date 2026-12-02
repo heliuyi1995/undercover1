@@ -13,7 +13,7 @@ export function InstructionsPage() {
       </p>
       {error && (
         <p className="alert" role="alert">
-          Cannot reach the backend.
+          Cannot load the instructions from the backend.
         </p>
       )}
       {data ? (

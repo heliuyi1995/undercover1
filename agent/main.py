@@ -3,6 +3,7 @@
 import json
 import os
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 import httpx
@@ -50,12 +51,27 @@ def fetch(method: str, path: str, body: dict[str, Any] | None = None) -> Any:
     return response.json()
 
 
-def call(method: str, path: str, body: dict[str, Any] | None = None) -> str:
-    """Call the backend for the model: a refusal comes back as its message."""
+def call(
+    method: str,
+    path: str,
+    body: dict[str, Any] | None = None,
+    answer: Callable[[Any], str] = json.dumps,
+) -> str:
+    """Call the backend for the model: a refusal comes back as its message.
+
+    `answer` turns the backend's reply into the text the model reads. By default
+    the model reads the whole reply, as JSON.
+    """
     try:
-        return json.dumps(fetch(method, path, body))
+        return answer(fetch(method, path, body))
     except RefusedError as refusal:
         return f"Refused: {refusal}"
+
+
+def describe(error: Exception) -> str:
+    """Put an error in one short line, such as "ReadTimeout: timed out"."""
+    message = str(error).strip().split("\n")[0][:200]
+    return f"{type(error).__name__}: {message}" if message else type(error).__name__
 
 
 def money(amount: float) -> str:
@@ -105,9 +121,11 @@ def retry() -> ModelRetryMiddleware:
 def steps_of(message: BaseMessage) -> list[tuple[str, str]]:
     """Turn one message from the agent into the steps the team sees."""
     if isinstance(message, ToolMessage):
-        if message.name == "read_section" and not message.text.startswith("Refused"):
-            # A section the agent read gets a kind of its own, so the claim
-            # page can list everything the agent read.
+        # A section the agent read gets a kind of its own, so the claim page can
+        # list everything the agent read. A refusal, or a call LangChain could
+        # not make because the model sent wrong arguments, read nothing.
+        read = message.status != "error" and not message.text.startswith("Refused")
+        if message.name == "read_section" and read:
             return [("read", message.text)]
         return [("tool_result", f"{message.name}: {message.text}")]
     if isinstance(message, AIMessage) and message.tool_calls:

@@ -18,18 +18,18 @@ export function SignOff({
   const [refusal, setRefusal] = useState<string>();
   const allowed = handlers.filter((handler) => handler.can_approve_over_limit);
 
+  // The button stays disabled once a sign-off has gone through: the form
+  // disappears when the page refreshes and shows the claim paid, and a second
+  // click in between must not send it again. Only a refusal enables it again.
   const signOff = () => {
     setSending(true);
     setRefusal(undefined);
-    void postJson<Claim>(`/api/claims/${claimId}/sign-off`, {
+    postJson<Claim>(`/api/claims/${claimId}/sign-off`, {
       handler_id: handlerId,
-    })
-      .then(onSigned, (error: unknown) => {
-        setRefusal(error instanceof Error ? error.message : String(error));
-      })
-      .finally(() => {
-        setSending(false);
-      });
+    }).then(onSigned, (error: unknown) => {
+      setRefusal(error instanceof Error ? error.message : String(error));
+      setSending(false);
+    });
   };
 
   return (

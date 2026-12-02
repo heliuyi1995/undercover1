@@ -5,7 +5,7 @@ import pytest
 from langchain_core.messages import AIMessage
 
 from agent import claim_agent, main
-from agent.tests.stubs import READ, StubModel, approve, calls, stub
+from agent.tests.stubs import DECLINE, READ, StubModel, approve, calls, stub
 
 PAY_340 = calls(("pay_claim", {"amount": 340.0}))
 
@@ -35,6 +35,9 @@ def test_approve_and_pay_within_the_limit(api):
     texts = [s["text"] for s in steps]
     assert "get_claim({})" in texts[:3]
     assert any(t.startswith('get_claim: {"claim_id": "CLM-1001"') for t in texts[3:6])
+    # After deciding and paying, the model gets one short line, not the claim again.
+    assert texts[7] == "record_decision: Done: approve $340.00"
+    assert texts[9] == "pay_claim: Done: approve $340.00, paid"
     assert {s["thread_id"] for s in steps} == {"thread-1"}
 
 
@@ -84,6 +87,7 @@ def test_the_agent_reads_sections_and_each_read_is_a_step(api):
         calls(
             ("read_section", {"document": "claims_manual", "section": 9}),
             ("read_section", {"document": "policy_wording", "section": 99}),
+            ("read_section", {"document": "manual", "section": 9}),
         ),
         AIMessage(content="Read the manual."),
     )
@@ -93,12 +97,18 @@ def test_the_agent_reads_sections_and_each_read_is_a_step(api):
     assert len(reads) == 1
     assert reads[0].splitlines()[0] == "Claims manual, 9. Repeat claims"
     assert "third claim within any 12 month period" in reads[0]
-    # A section that does not exist comes back to the model as a refusal.
-    refused = [s["text"] for s in steps if s["kind"] == "tool_result"]
-    assert refused == [
+    # A section that does not exist comes back to the model as a refusal, and a
+    # document that does not exist as an error. Neither counts as read.
+    results = [s["text"] for s in steps if s["kind"] == "tool_result"]
+    assert len(results) == 2
+    assert (
         "read_section: Refused: The policy wording has no section 99;"
         " its sections are 1 to 12"
-    ]
+    ) in results
+    assert any(
+        r.startswith("read_section: Error invoking tool 'read_section'")
+        for r in results
+    )
 
 
 def test_the_tools_reach_only_the_claim_being_worked(api):
@@ -119,8 +129,24 @@ def test_the_tools_reach_only_the_claim_being_worked(api):
 def test_a_model_that_never_stops_is_cut_off(api):
     endless = (calls(("get_claim", {})) for _ in itertools.count())
     model = StubModel(messages=endless, received=[])
-    claim_agent.run_claim("CLM-1001", "thread-5", model)
+    line = claim_agent.work_claim("CLM-1001", model)
     assert len(model.received) == claim_agent.MAX_MODEL_CALLS
+    assert line.startswith("CLM-1001: attempt 1 failed (ModelCallLimitExceededError")
+    assert line.endswith("back in the queue")
+
+
+def test_a_failure_after_the_claim_is_decided_keeps_the_decision(api):
+    def decide_then_fail():
+        yield READ
+        yield calls(("record_decision", DECLINE))
+        raise ConnectionError("the model provider is down")
+
+    model = StubModel(messages=decide_then_fail(), received=[])
+    # The claim was finished before the model failed, so there is nothing to
+    # release: the line reports the decision, and no problem is recorded.
+    assert claim_agent.work_claim("CLM-1002", model) == "CLM-1002: decline $0.00"
+    steps = api.get("/api/claims/CLM-1002/steps").json()
+    assert "problem" not in [s["kind"] for s in steps]
 
 
 def test_work_claim_reports_each_ending_in_one_line(api):

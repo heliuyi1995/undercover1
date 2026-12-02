@@ -29,9 +29,16 @@ When asked to implement the plan, as in "Please implement the plan for the pilot
 
 When the last phase is done, run `npm run check` and report the results.
 
+## Reviewing
+
+After a build, have the code reviewed by agents that read the code itself, not the builder's summary of it: one for the backend, one for the agent, one for the dashboard and e2e tests, each also checking its contract with the others. Check each finding against the code before fixing it, fix what is confirmed, and add any general lesson to `docs/CODE_STANDARDS.md` or to this file.
+
 ## Rules
 
 - Add tests with each change. Tests never call a model; use a stub model.
+- Test each guard with a stub model that does exactly what the guard forbids, such as two tools in one turn, or a failure after the work is done.
+- When two entry points reach the same work, such as the CLI and the queue agent's tools, give both the same tests for bad input: an unknown id, the wrong state, options that conflict.
+- End-to-end tests share one database and run in order, one at a time: each works its own claims and checks only what it created, except the first, which checks the fresh queue.
 - Outside a plan, commit each change once you have checked it.
 - Run `npm run check` before you hand work over.
 - Never use `git commit --no-verify`.

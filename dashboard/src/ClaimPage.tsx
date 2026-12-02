@@ -31,6 +31,8 @@ async function loadClaimView(claimId: string): Promise<ClaimView | null> {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+  // Everything is loaded again on each refresh, even what never changes, such
+  // as the policy. That keeps the page simple, and the backend is local.
   const [policy, history, steps, handlers] = await Promise.all([
     getJson<Policy>(`/api/policies/${claim.policy_id}`),
     getJson<History>(`/api/customers/${claim.customer_id}/history`),
@@ -65,8 +67,8 @@ export function ClaimPage({
       </p>
       {error && (
         <p className="alert" role="alert">
-          Cannot reach the backend. This page refreshes on its own once it is
-          back.
+          Cannot load the claim from the backend. This page refreshes on its own
+          once the backend answers.
         </p>
       )}
       {data ? (

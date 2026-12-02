@@ -262,15 +262,15 @@ def get_instructions(conn: Conn) -> dict[str, str]:
     """Get the instructions for running the queue and for working a claim."""
     # The claim instructions carry only the contents of the wording and the
     # manual. The claim agent reads the sections it needs with read_section.
-    filled = {}
-    for name in ("queue", "claim"):
-        filled[name] = (
-            (INSTRUCTIONS / f"{name}.md")
-            .read_text(encoding="utf-8")
-            .replace("{payout_limit}", money(payout_limit(conn)))
-            .replace("{contents}", documents.contents())
-        )
-    return filled
+    limit = money(payout_limit(conn))
+    contents = documents.contents()
+    return {
+        name: (INSTRUCTIONS / f"{name}.md")
+        .read_text(encoding="utf-8")
+        .replace("{payout_limit}", limit)
+        .replace("{contents}", contents)
+        for name in ("queue", "claim")
+    }
 
 
 @app.get("/api/documents/{document_id}/sections/{section}", operation_id="read_section")
@@ -298,16 +298,17 @@ def read_section(document_id: str, section: int) -> dict[str, str]:
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
 def start_claim(claim_id: str, conn: Conn) -> dict[str, Any]:
     """Mark a waiting claim as in progress and count the attempt."""
-    status = claim_row(conn, claim_id)["status"]
-    if status != "waiting":
-        # Only a waiting claim can start, so two workers never hold one claim.
-        raise refuse(409, f"Claim {claim_id} is {LABELS[status]}")
     with conn:
-        conn.execute(
+        # One statement both checks that the claim is waiting and starts it, so
+        # two workers can never start the same claim, even at the same moment.
+        started = conn.execute(
             "UPDATE claims SET status = 'in_progress', attempts = attempts + 1"
-            " WHERE claim_id = ?",
+            " WHERE claim_id = ? AND status = 'waiting'",
             (claim_id,),
-        )
+        ).rowcount
+    if not started:
+        status = claim_row(conn, claim_id)["status"]  # 404 for an unknown claim
+        raise refuse(409, f"Claim {claim_id} is {LABELS[status]}")
     return claim_detail(conn, claim_id)
 
 
@@ -315,10 +316,6 @@ def start_claim(claim_id: str, conn: Conn) -> dict[str, Any]:
 def release_claim(claim_id: str, body: Release, conn: Conn) -> dict[str, Any]:
     """Put back a claim the agent could not finish, in the queue or for a handler."""
     row = claim_row(conn, claim_id)
-    if row["status"] != "in_progress":
-        raise refuse(
-            409, f"Claim {claim_id} is {LABELS[row['status']]}, not in progress"
-        )
     attempts = row["attempts"]
     if attempts < MAX_ATTEMPTS:
         status, outcome = "waiting", "Back in the queue."
@@ -327,13 +324,21 @@ def release_claim(claim_id: str, body: Release, conn: Conn) -> dict[str, Any]:
     # The problem is recorded as a step, so the claim page shows what went wrong.
     text = f"Attempt {attempts} failed. {outcome} {body.reason.strip()}"
     with conn:
+        # Only a claim in progress can be released, checked in the same
+        # statement that moves it, as in start_claim.
+        released = conn.execute(
+            "UPDATE claims SET status = ?"
+            " WHERE claim_id = ? AND status = 'in_progress'",
+            (status, claim_id),
+        ).rowcount
+        if not released:
+            raise refuse(
+                409, f"Claim {claim_id} is {LABELS[row['status']]}, not in progress"
+            )
         conn.execute(
             "INSERT INTO steps (claim_id, thread_id, at, kind, text)"
             " VALUES (?, ?, ?, 'problem', ?)",
             (claim_id, body.thread_id, now(), text),
-        )
-        conn.execute(
-            "UPDATE claims SET status = ? WHERE claim_id = ?", (status, claim_id)
         )
     return claim_detail(conn, claim_id)
 
@@ -370,6 +375,8 @@ def record_decision(claim_id: str, body: Decision, conn: Conn) -> dict[str, Any]
         raise refuse(409, f"Claim {claim_id} is {LABELS[row['status']]}")
     # An approved claim stays in progress until it is paid. If the agent failed
     # before paying, the next attempt must pay that decision, not make another.
+    # The decisions table also keeps one row per claim (its primary key), so
+    # even two requests at the same moment cannot record two decisions.
     if conn.execute(
         "SELECT 1 FROM decisions WHERE claim_id = ?", (claim_id,)
     ).fetchone():
@@ -494,10 +501,12 @@ def open_run(conn: sqlite3.Connection, run_id: int) -> None:
 def start_run(body: RunStart, conn: Conn) -> dict[str, Any]:
     """Start a run of the agent on the queue, capped at a number of claims."""
     with conn:
-        cursor = conn.execute(
-            "INSERT INTO runs (started_at, cap) VALUES (?, ?)", (now(), body.cap)
-        )
-    return run_detail(conn, cursor.lastrowid or 0)
+        # RETURNING hands back the number SQLite gave the new run.
+        run_id = conn.execute(
+            "INSERT INTO runs (started_at, cap) VALUES (?, ?) RETURNING run_id",
+            (now(), body.cap),
+        ).fetchone()["run_id"]
+    return run_detail(conn, run_id)
 
 
 @app.put("/api/runs/{run_id}/todos", operation_id="save_todos")

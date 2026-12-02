@@ -10,7 +10,7 @@ import sys
 
 from agent.claim_agent import release, work_claim
 from agent.main import fetch, queue_counts
-from agent.queue_agent import run_queue
+from agent.queue_agent import run_queue, waiting
 
 
 def recover() -> None:
@@ -49,15 +49,17 @@ def main(argv: list[str]) -> None:
     args = parser.parse_args(argv)
     if args.cap is not None and args.cap < 1:
         parser.error("--cap must be at least 1")
+    if args.cap is not None and args.claim_ids:
+        parser.error("--cap is for a run of the queue, not for claims named")
     recover()
     if args.claim_ids:
         # One claim needs no plan, so the claim agent works it directly.
         for claim_id in args.claim_ids:
             print(work_claim(claim_id), flush=True)
     else:
-        waiting = [c for c in fetch("GET", "/api/claims") if c["status"] == "waiting"]
-        if waiting:
-            print(run_queue(args.cap or len(waiting)), flush=True)
+        claims = waiting()
+        if claims:
+            print(run_queue(args.cap or len(claims)), flush=True)
         else:
             print("No claims are waiting.")
     print(queue_counts())

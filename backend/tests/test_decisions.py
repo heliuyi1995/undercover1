@@ -104,6 +104,22 @@ def test_a_claim_is_never_decided_or_paid_twice(client):
     assert pay(client, SMALL, 300.0).status_code == 409
 
 
+def test_an_approved_claim_is_paid_only_while_it_is_in_progress(client):
+    start(client, SMALL)
+    decide(client, SMALL, payout=300.0)
+    release(client, SMALL)
+    # Back in the queue with its approval, it cannot be paid until it starts again.
+    response = pay(client, SMALL, 300.0)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Claim CLM-1001 is not in progress"
+    start(client, SMALL)
+    release(client, SMALL)
+    # Left for a handler, the agent can no longer pay it at all.
+    assert status(client, SMALL) == "left_for_handler"
+    assert pay(client, SMALL, 300.0).status_code == 409
+    assert client.get(f"/api/claims/{SMALL}").json()["payment"] is None
+
+
 def test_a_decided_claim_cannot_be_started(client):
     start(client, SMALL)
     decide(client, SMALL, "decline", 0)

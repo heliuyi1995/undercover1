@@ -37,6 +37,8 @@ export function App() {
 function Page({ route }: Readonly<{ route: Route }>) {
   switch (route.page) {
     case "claim":
+      // The key gives each claim a fresh page, so going from one claim to
+      // another never shows the first claim's data under the second's id.
       return <ClaimPage key={route.claimId} claimId={route.claimId} />;
     case "instructions":
       return <InstructionsPage />;

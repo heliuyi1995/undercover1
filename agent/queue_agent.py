@@ -16,7 +16,7 @@ from langchain_core.messages import ToolMessage
 from langchain_core.tools import BaseTool, tool
 
 from agent import claim_agent
-from agent.main import RefusedError, call, fetch, model, queue_counts, retry
+from agent.main import RefusedError, call, describe, fetch, model, queue_counts, retry
 
 
 class Todo(TypedDict):
@@ -27,7 +27,11 @@ class Todo(TypedDict):
 
 
 def max_model_calls(cap: int) -> int:
-    """Enough for two calls per claim, a few retries and the summary."""
+    """Four model calls per claim and ten more for the plan, the check and the summary.
+
+    A claim needs one or two calls, so there is room to work a failed claim
+    again, while a model that loops is still cut off.
+    """
     return 10 + 4 * cap
 
 
@@ -49,14 +53,36 @@ def missed(cap: int, started: set[str]) -> list[str]:
     return again + new
 
 
+def hand_out(claim_id: str, cap: int, started: set[str]) -> str:
+    """Hand a claim to a claim agent if the run's cap allows, and return its line.
+
+    `started` keeps the claims this run has started. The cap counts each claim
+    once, so working a claim again after a failure does not use up another place.
+    """
+    if claim_id not in started and len(started) >= cap:
+        return (
+            f"Refused: this run's cap of {cap} claims is used up,"
+            f" so {claim_id} stays waiting"
+        )
+    try:
+        claim = fetch("GET", f"/api/claims/{claim_id}")
+    except RefusedError as refusal:
+        return f"Refused: {refusal}"
+    if claim["status"] == "waiting":
+        started.add(claim_id)
+    return claim_agent.work_claim(claim_id)
+
+
 def queue_tools(run_id: int, cap: int) -> list[BaseTool]:
     """Return the queue agent's four tools, which share this run's cap."""
-    # The claims this run has started. The cap counts each claim once, so
-    # working a claim again after a failure does not use up another place.
+    # The claims this run has started, which hand_out counts against the cap.
     started: set[str] = set()
     # A model can ask for two tools in one turn, and LangChain then runs them
-    # at the same time. The lock makes a second work_claim wait for the first.
+    # at the same time. The lock makes a second work_claim wait for the first,
+    # and finish_run refuse while a claim is being worked.
     one_at_a_time = threading.Lock()
+    # Set once finish_run has ended the run, so no claim starts after it.
+    finished = threading.Event()
 
     @tool
     def get_queue() -> str:
@@ -92,33 +118,38 @@ def queue_tools(run_id: int, cap: int) -> list[BaseTool]:
         Answers with one line: the decision and payout, or what went wrong.
         """
         with one_at_a_time:
-            if claim_id not in started and len(started) >= cap:
-                return (
-                    f"Refused: this run's cap of {cap} claims is used up,"
-                    f" so {claim_id} stays waiting"
-                )
-            try:
-                claim = fetch("GET", f"/api/claims/{claim_id}")
-            except RefusedError as refusal:
-                return f"Refused: {refusal}"
-            if claim["status"] == "waiting":
-                started.add(claim_id)
-            return claim_agent.work_claim(claim_id)
+            if finished.is_set():
+                return f"Refused: the run is finished, so {claim_id} stays waiting"
+            return hand_out(claim_id, cap, started)
 
     @tool
     def finish_run(summary: str) -> str:
         """End the run with your summary for the handlers.
 
-        Refused while a claim within your cap is still waiting.
+        Refused while a claim is being worked, or a claim within your cap is
+        still waiting.
         """
-        left = missed(cap, started)
-        if left:
+        # A claim being worked has not sent its line back yet, so the summary
+        # could not include it.
+        if not one_at_a_time.acquire(blocking=False):
             return (
-                "Refused: these claims are still waiting within your cap,"
-                " so work them first: " + ", ".join(left)
+                "Refused: a claim is still being worked. Wait for its line,"
+                " then finish the run."
             )
-        result = call("POST", f"/api/runs/{run_id}/finish", {"summary": summary})
-        return result if result.startswith("Refused") else "The run is finished."
+        try:
+            left = missed(cap, started)
+            if left:
+                return (
+                    "Refused: these claims are still waiting within your cap,"
+                    " so work them first: " + ", ".join(left)
+                )
+            result = call("POST", f"/api/runs/{run_id}/finish", {"summary": summary})
+            if result.startswith("Refused"):
+                return result
+            finished.set()
+            return "The run is finished."
+        finally:
+            one_at_a_time.release()
 
     return [get_queue, write_todos, work_claim, finish_run]
 
@@ -126,13 +157,14 @@ def queue_tools(run_id: int, cap: int) -> list[BaseTool]:
 def run_queue(cap: int, llm: BaseChatModel | None = None) -> str:
     """Run the queue agent on a new run of up to `cap` claims; return its summary.
 
-    Prints the line work_claim sends back for each claim as the run goes.
+    Prints what work_claim and finish_run send back as the run goes.
     """
     run_id = fetch("POST", "/api/runs", {"cap": cap})["run_id"]
     instructions = fetch("GET", "/api/instructions")["queue"]
     middleware: list[AgentMiddleware[Any, Any, Any]] = [
         retry(),
-        ModelCallLimitMiddleware(run_limit=max_model_calls(cap)),
+        # At its limit the agent stops with an error, which the summary names.
+        ModelCallLimitMiddleware(run_limit=max_model_calls(cap), exit_behavior="error"),
     ]
     agent = create_agent(
         llm or model(),
@@ -156,7 +188,7 @@ def run_queue(cap: int, llm: BaseChatModel | None = None) -> str:
                     ):
                         print(message.text, flush=True)
     except Exception as error:  # the run is still closed below
-        stopped = claim_agent.describe(error)
+        stopped = describe(error)
     return close(run_id, stopped)
 
 
@@ -166,7 +198,8 @@ def close(run_id: int, stopped: str) -> str:
     if run["run_id"] == run_id and run["finished_at"]:
         return run["summary"]
     # The agent stopped before finish_run, for example at its limit of model
-    # calls. The run is ended for it, so it never stays open on the dashboard.
+    # calls or when it ended without calling it. The run is ended for it, so
+    # it never stays open on the dashboard.
     summary = (
         f"The run stopped early, before the agent wrote its summary: {stopped}.\n"
         + queue_counts()

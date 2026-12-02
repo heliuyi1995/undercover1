@@ -113,12 +113,13 @@ function urlOf(input: RequestInfo | URL): string {
   return input instanceof URL ? input.href : input.url;
 }
 
-export type Route = (
+// How a test answers each request the page makes, by its URL.
+type StubRoute = (
   url: string,
   init?: RequestInit,
 ) => Response | Promise<Response>;
 
-export function stubApi(route: Route) {
+export function stubApi(route: StubRoute) {
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     return Promise.resolve(route(urlOf(input), init));
   });
@@ -126,7 +127,7 @@ export function stubApi(route: Route) {
   return fetchMock;
 }
 
-export interface ClaimApi {
+interface ClaimApi {
   claim: () => Claim | null;
   steps?: Step[];
   history?: History;
