@@ -98,10 +98,36 @@ test("the instructions page shows the agent's instructions", async ({
 }) => {
   await page.goto("/#/instructions");
   await expect(
-    page.getByRole("heading", { name: "The UnderCover Agent" }),
+    page.getByRole("heading", { name: "Working a claim" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "1. Your plan" }),
+    page.getByRole("heading", { name: "Reading guide" }),
   ).toBeVisible();
-  await expect(page.getByRole("table")).toContainText("Per-item limit");
+  // The contents of the claims manual, as a table of its sections.
+  await expect(
+    page.getByRole("heading", { name: "Claims manual: claims_manual" }),
+  ).toBeVisible();
+  await expect(page.getByRole("table").nth(1)).toContainText("Repeat claims");
+});
+
+test("the claim page lists the sections the agent read", async ({
+  page,
+  request,
+}) => {
+  await request.post("/api/claims/CLM-1004/start");
+  for (const text of [
+    "Policy wording, 5. Baggage and Personal Effects\n\nWe pay for loss.",
+    "Claims manual, 7. Interpretation notes\n\nThese notes record.",
+  ]) {
+    const response = await request.post("/api/claims/CLM-1004/steps", {
+      data: { thread_id: "e2e", kind: "read", text },
+    });
+    expect(response.ok()).toBe(true);
+  }
+  await page.goto("/#/claims/CLM-1004");
+  const reads = page.locator(".reads li");
+  await expect(reads).toHaveText([
+    "Policy wording, 5. Baggage and Personal Effects",
+    "Claims manual, 7. Interpretation notes",
+  ]);
 });

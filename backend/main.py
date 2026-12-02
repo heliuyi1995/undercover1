@@ -11,9 +11,9 @@ from typing import Annotated, Any, Literal
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
-from backend import db
+from backend import db, documents
 
-INSTRUCTIONS = Path(__file__).parent / "instructions.md"
+INSTRUCTIONS = Path(__file__).parent / "instructions" / "claim.md"
 LABELS = {
     "waiting": "waiting",
     "in_progress": "in progress",
@@ -57,7 +57,8 @@ class Step(BaseModel):
     """One step the agent took on a claim."""
 
     thread_id: str
-    kind: Literal["tool_call", "tool_result", "answer"]
+    # "read" is a section of the wording or the manual that the agent read.
+    kind: Literal["tool_call", "tool_result", "read", "answer"]
     text: str
 
 
@@ -218,14 +219,37 @@ def list_handlers(conn: Conn) -> list[dict[str, Any]]:
 
 @app.get("/api/instructions", operation_id="get_instructions")
 def get_instructions(conn: Conn) -> dict[str, str]:
-    """Get the agent's instructions, with the policy wording they work from."""
-    wording = (db.DATA / "policy_wording.md").read_text(encoding="utf-8")
+    """Get the agent's instructions, with the contents of the documents it reads."""
+    # The instructions carry only the contents of the wording and the manual.
+    # The agent reads the sections it needs with read_section, below.
     text = (
         INSTRUCTIONS.read_text(encoding="utf-8")
         .replace("{payout_limit}", money(payout_limit(conn)))
-        .replace("{policy_wording}", wording)
+        .replace("{contents}", documents.contents())
     )
     return {"instructions": text}
+
+
+@app.get("/api/documents/{document_id}/sections/{section}", operation_id="read_section")
+def read_section(document_id: str, section: int) -> dict[str, str]:
+    """Read one numbered section of the policy wording or the claims manual."""
+    if document_id not in documents.DOCUMENTS:
+        known = " and ".join(documents.DOCUMENTS)
+        raise refuse(404, f"There is no document {document_id}; there are {known}")
+    document = documents.load(document_id)
+    part = document["sections"].get(section)
+    if part is None:
+        last = max(document["sections"])
+        raise refuse(
+            404,
+            f"The {document['name'].lower()} has no section {section};"
+            f" its sections are 1 to {last}",
+        )
+    return {
+        "document": document["name"],
+        "section": f"{section}. {part['title']}",
+        "text": part["text"],
+    }
 
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")

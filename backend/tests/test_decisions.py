@@ -219,13 +219,3 @@ def test_steps_are_kept_per_claim_in_order(client):
         "other"
     ]
     assert client.get("/api/claims/CLM-9999/steps").status_code == 404
-
-
-def test_the_instructions_carry_the_limit_and_the_wording(client):
-    text = client.get("/api/instructions").json()["instructions"]
-    assert "$1,000.00" in text
-    assert "## 10. How we work out your payment" in text
-    assert "get_claim_history" in text
-    manual = db.DATA.joinpath("claims_manual.md").read_text(encoding="utf-8")
-    assert "Payment authority" in manual
-    assert "Payment authority" not in text

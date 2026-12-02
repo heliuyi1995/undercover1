@@ -309,9 +309,14 @@ td.num {
   margin: 0;
 }
 
-.steps {
+.steps,
+.reads {
   padding-left: 22px;
   margin: 0;
+}
+
+.reads li {
+  margin-bottom: 4px;
 }
 
 .steps li {

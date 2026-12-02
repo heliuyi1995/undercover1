@@ -19,7 +19,9 @@ load_dotenv(override=True)
 BACKEND_URL = "http://localhost:8000"
 OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
 DEFAULT_MODEL = "openai/gpt-6-luna"
-MAX_MODEL_CALLS = 12
+# Enough for reading the claim, a few sections, deciding and paying; a model
+# that loops is cut off here so it cannot run up costs.
+MAX_MODEL_CALLS = 20
 
 
 class RefusedError(Exception):
@@ -49,7 +51,7 @@ def call(method: str, path: str, body: dict[str, Any] | None = None) -> str:
 
 
 def claim_tools(claim_id: str, policy_id: str, customer_id: str) -> list[BaseTool]:
-    """Return the agent's five tools, each tied to the claim it is working."""
+    """Return the agent's six tools, each tied to the claim it is working."""
 
     @tool
     def get_claim() -> str:
@@ -65,6 +67,24 @@ def claim_tools(claim_id: str, policy_id: str, customer_id: str) -> list[BaseToo
     def get_claim_history() -> str:
         """Read the customer's earlier claims."""
         return call("GET", f"/api/customers/{customer_id}/history")
+
+    @tool
+    def read_section(
+        document: Literal["policy_wording", "claims_manual"], section: int
+    ) -> str:
+        """Read one numbered section of the policy wording or the claims manual.
+
+        Args:
+            document: policy_wording or claims_manual.
+            section: the section's number, from the contents in your instructions.
+        """
+        try:
+            part = fetch("GET", f"/api/documents/{document}/sections/{section}")
+        except RefusedError as refusal:
+            return f"Refused: {refusal}"
+        # The first line names what was read, such as "Claims manual, 9. Repeat
+        # claims". The dashboard shows that line in its list of what was read.
+        return f"{part['document']}, {part['section']}\n\n{part['text']}"
 
     @tool
     def record_decision(
@@ -94,7 +114,14 @@ def claim_tools(claim_id: str, policy_id: str, customer_id: str) -> list[BaseToo
         """Pay the approved claim exactly its payout, in US dollars."""
         return call("POST", f"/api/claims/{claim_id}/payment", {"amount": amount})
 
-    return [get_claim, get_policy, get_claim_history, record_decision, pay_claim]
+    return [
+        get_claim,
+        get_policy,
+        get_claim_history,
+        read_section,
+        record_decision,
+        pay_claim,
+    ]
 
 
 def model() -> ChatOpenAI:
@@ -111,6 +138,10 @@ def model() -> ChatOpenAI:
 def steps_of(message: BaseMessage) -> list[tuple[str, str]]:
     """Turn one message from the agent into the steps the team sees."""
     if isinstance(message, ToolMessage):
+        if message.name == "read_section" and not message.text.startswith("Refused"):
+            # A section the agent read gets a kind of its own, so the claim
+            # page can list everything the agent read.
+            return [("read", message.text)]
         return [("tool_result", f"{message.name}: {message.text}")]
     if isinstance(message, AIMessage) and message.tool_calls:
         return [

@@ -132,19 +132,43 @@ def test_the_system_prompt_is_the_backends_instructions(api):
     assert system.text == instructions
 
 
-def test_the_tools_are_the_five_and_take_no_ids():
+def test_the_tools_are_the_six_and_take_no_ids():
     tools = main.claim_tools("CLM-1001", "POL-2001", "CUS-3001")
     assert [t.name for t in tools] == [
         "get_claim",
         "get_policy",
         "get_claim_history",
+        "read_section",
         "record_decision",
         "pay_claim",
     ]
     for t in tools:
         assert not {"claim_id", "policy_id", "customer_id"} & set(t.args)
-    assert set(tools[3].args) == {"decision", "payout", "reason", "policy_section"}
-    assert set(tools[4].args) == {"amount"}
+    assert set(tools[3].args) == {"document", "section"}
+    assert set(tools[4].args) == {"decision", "payout", "reason", "policy_section"}
+    assert set(tools[5].args) == {"amount"}
+
+
+def test_the_agent_reads_sections_and_each_read_is_a_step(api):
+    model = stub(
+        calls(
+            ("read_section", {"document": "claims_manual", "section": 9}),
+            ("read_section", {"document": "policy_wording", "section": 99}),
+        ),
+        AIMessage(content="Read the manual."),
+    )
+    main.run("CLM-1001", "thread-6", model)
+    steps = api.get("/api/claims/CLM-1001/steps").json()
+    reads = [s["text"] for s in steps if s["kind"] == "read"]
+    assert len(reads) == 1
+    assert reads[0].splitlines()[0] == "Claims manual, 9. Repeat claims"
+    assert "third claim within any 12 month period" in reads[0]
+    # A section that does not exist comes back to the model as a refusal.
+    refused = [s["text"] for s in steps if s["kind"] == "tool_result"]
+    assert refused == [
+        "read_section: Refused: The policy wording has no section 99;"
+        " its sections are 1 to 12"
+    ]
 
 
 def test_the_tools_reach_only_the_claim_being_worked(api):

@@ -94,16 +94,16 @@ Builds item 4 of the brief from end to end: the backend serves the sections, the
 
 Success criteria:
 
-- [ ] `uv run pytest backend` passes, with tests that read a section of each document and get 404 for an unknown section and for unknown document ids such as `evals` and `decisions`
-- [ ] A test finds that each document's introduction and sections together hold all its text, so nothing is lost in the split, and that every section of both documents can be read through the API
-- [ ] A test of `get_instructions` finds the contents of both documents, the $1,000 limit and the reading guide, and does not find the text of the wording's sections, such as the wording's section 10
-- [ ] `uv run pytest agent` passes with a stub model. A scripted run reads section 9 of the claims manual and records a `read` step whose first line is "Claims manual, 9. Repeat claims"
-- [ ] A test shows the claim agent's tools are exactly the six, none takes a claim, policy or customer id, and `read_section` takes only the document and the section
-- [ ] `npx vitest run --root dashboard` passes, with tests that find the sections read listed in order, a message when the agent has read nothing yet, and a read step labeled Read
-- [ ] `npm run e2e` passes. The instructions test now looks for the contents, and a new test posts read steps through the API and finds them under What the agent read
-- [ ] With `npm run dev` running, `GET /api/documents/claims_manual/sections/9` returns "9. Repeat claims" with its text, and `GET /api/documents/evals/sections/1` returns 404
-- [ ] `docs/SPEC.md` no longer lists the claims manual under "Not for now"
-- [ ] `npm run check:python` and `npm run check:ts` pass
+- [x] `uv run pytest backend` passes, with tests that read a section of each document and get 404 for an unknown section and for unknown document ids such as `evals` and `decisions`
+- [x] A test finds that each document's introduction and sections together hold all its text, so nothing is lost in the split, and that every section of both documents can be read through the API
+- [x] A test of `get_instructions` finds the contents of both documents, the $1,000 limit and the reading guide, and does not find the text of the wording's sections, such as the wording's section 10
+- [x] `uv run pytest agent` passes with a stub model. A scripted run reads section 9 of the claims manual and records a `read` step whose first line is "Claims manual, 9. Repeat claims"
+- [x] A test shows the claim agent's tools are exactly the six, none takes a claim, policy or customer id, and `read_section` takes only the document and the section
+- [x] `npx vitest run --root dashboard` passes, with tests that find the sections read listed in order, a message when the agent has read nothing yet, and a read step labeled Read
+- [x] `npm run e2e` passes. The instructions test now looks for the contents, and a new test posts read steps through the API and finds them under What the agent read
+- [x] With `npm run dev` running, `GET /api/documents/claims_manual/sections/9` returns "9. Repeat claims" with its text, and `GET /api/documents/evals/sections/1` returns 404
+- [x] `docs/SPEC.md` no longer lists the claims manual under "Not for now"
+- [x] `npm run check:python` and `npm run check:ts` pass
 
 ## Phase 2: claims that fail are put right
 

@@ -87,7 +87,8 @@ export interface History {
 export interface Step {
   thread_id: string;
   at: string;
-  kind: "tool_call" | "tool_result" | "answer";
+  // "read" is a section of the policy wording or the claims manual the agent read.
+  kind: "tool_call" | "tool_result" | "read" | "answer";
   text: string;
 }
 

@@ -82,7 +82,39 @@ it("says what is missing on a claim not yet worked", async () => {
   expect(
     screen.getByText("The agent has not worked this claim yet."),
   ).toBeDefined();
+  expect(
+    screen.getByText("The agent has not read any sections yet."),
+  ).toBeDefined();
   expect(screen.getByText("No earlier claims.")).toBeDefined();
+});
+
+it("lists the sections the agent read, in the order it read them", async () => {
+  const read = (at: string, text: string): Step => ({
+    thread_id: "t",
+    at,
+    kind: "read",
+    text,
+  });
+  stubClaimApi({
+    claim: () => decided,
+    steps: [
+      read("1", "Policy wording, 1. Your plan\n\n| Benefit | Economy |"),
+      { thread_id: "t", at: "2", kind: "tool_call", text: "get_claim({})" },
+      read("3", "Claims manual, 9. Repeat claims\n\nBefore deciding any claim"),
+    ],
+  });
+  const { container } = render(<ClaimPage claimId="CLM-1001" />);
+  expect(
+    await screen.findByRole("heading", { name: "What the agent read" }),
+  ).toBeDefined();
+  expect(
+    [...container.querySelectorAll(".reads li")].map((li) => li.textContent),
+  ).toEqual([
+    "Policy wording, 1. Your plan",
+    "Claims manual, 9. Repeat claims",
+  ]);
+  // In the steps, each read shows as Read, opening to the section's text.
+  expect(screen.getAllByText("Read")).toHaveLength(2);
 });
 
 it("says when a claim is not found, with a way back", async () => {

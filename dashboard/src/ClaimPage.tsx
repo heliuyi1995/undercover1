@@ -12,7 +12,7 @@ import { DECISION_LABEL, date, money, typeLabel } from "./format";
 import { usePolling } from "./polling";
 import { SignOff } from "./SignOff";
 import { StatusBadge } from "./StatusBadge";
-import { Steps } from "./Steps";
+import { Reads, Steps } from "./Steps";
 
 interface ClaimView {
   claim: Claim;
@@ -103,6 +103,10 @@ function ClaimDetail({
         <div>
           <PolicyPanel policy={policy} />
           <HistoryPanel history={history} />
+          <div className="panel">
+            <h2>What the agent read</h2>
+            <Reads steps={steps} />
+          </div>
           <div className="panel">
             <h2>What the agent did</h2>
             <Steps steps={steps} />
