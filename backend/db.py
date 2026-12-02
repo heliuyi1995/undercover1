@@ -35,6 +35,14 @@ CREATE TABLE IF NOT EXISTS payments (
     paid_at TEXT NOT NULL,
     signed_off_by TEXT REFERENCES handlers
 );
+CREATE TABLE IF NOT EXISTS runs (
+    run_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at TEXT NOT NULL,
+    cap INTEGER NOT NULL,
+    todos TEXT NOT NULL DEFAULT '[]',
+    summary TEXT,
+    finished_at TEXT
+);
 CREATE TABLE IF NOT EXISTS steps (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     claim_id TEXT NOT NULL REFERENCES claims,

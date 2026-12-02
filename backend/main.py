@@ -73,6 +73,31 @@ class Release(BaseModel):
     reason: str = Field(description="What went wrong, in one line")
 
 
+class RunStart(BaseModel):
+    """A new run of the agent on the queue."""
+
+    cap: int = Field(ge=1, description="The most claims this run may work")
+
+
+class Todo(BaseModel):
+    """One item on the agent's to-do list."""
+
+    content: str
+    status: Literal["pending", "in_progress", "done", "left_for_handler"]
+
+
+class Todos(BaseModel):
+    """The agent's whole to-do list, which replaces the one saved before."""
+
+    todos: list[Todo]
+
+
+class Summary(BaseModel):
+    """The agent's summary of a run, for the handlers."""
+
+    summary: str
+
+
 def connection() -> Iterator[sqlite3.Connection]:
     """Open a database connection for one request."""
     conn = db.connect()
@@ -440,3 +465,68 @@ def sign_off(claim_id: str, body: SignOff, conn: Conn) -> dict[str, Any]:
             (claim_id, payout, now(), body.handler_id),
         )
     return claim_detail(conn, claim_id)
+
+
+# Runs: each time the agent works the queue is a run, with its cap, its
+# to-do list and, at the end, its summary. The agent writes them; the
+# dashboard reads the latest one, so the team can watch the agent's plan.
+
+
+def run_detail(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
+    """Return a run with its to-do list, or answer 404."""
+    row = conn.execute("SELECT * FROM runs WHERE run_id = ?", (run_id,)).fetchone()
+    run = dict(found(row, f"Run {run_id}"))
+    return {**run, "todos": json.loads(run["todos"])}
+
+
+def open_run(conn: sqlite3.Connection, run_id: int) -> None:
+    """Answer 404 for an unknown run, and 409 for one that has finished."""
+    if run_detail(conn, run_id)["finished_at"] is not None:
+        raise refuse(409, f"Run {run_id} has finished")
+
+
+@app.post("/api/runs", operation_id="start_run")
+def start_run(body: RunStart, conn: Conn) -> dict[str, Any]:
+    """Start a run of the agent on the queue, capped at a number of claims."""
+    with conn:
+        cursor = conn.execute(
+            "INSERT INTO runs (started_at, cap) VALUES (?, ?)", (now(), body.cap)
+        )
+    return run_detail(conn, cursor.lastrowid or 0)
+
+
+@app.put("/api/runs/{run_id}/todos", operation_id="save_todos")
+def save_todos(run_id: int, body: Todos, conn: Conn) -> dict[str, Any]:
+    """Replace a run's to-do list with the agent's latest one."""
+    open_run(conn, run_id)
+    if any(not todo.content.strip() for todo in body.todos):
+        raise refuse(422, "Each item on the to-do list needs its content")
+    todos = [{"content": t.content.strip(), "status": t.status} for t in body.todos]
+    with conn:
+        conn.execute(
+            "UPDATE runs SET todos = ? WHERE run_id = ?", (json.dumps(todos), run_id)
+        )
+    return run_detail(conn, run_id)
+
+
+@app.post("/api/runs/{run_id}/finish", operation_id="finish_run")
+def finish_run(run_id: int, body: Summary, conn: Conn) -> dict[str, Any]:
+    """End a run with the agent's summary for the handlers."""
+    open_run(conn, run_id)
+    if not body.summary.strip():
+        raise refuse(422, "A run needs a summary")
+    with conn:
+        conn.execute(
+            "UPDATE runs SET summary = ?, finished_at = ? WHERE run_id = ?",
+            (body.summary.strip(), now(), run_id),
+        )
+    return run_detail(conn, run_id)
+
+
+@app.get("/api/runs/latest", operation_id="get_latest_run")
+def get_latest_run(conn: Conn) -> dict[str, Any] | None:
+    """Get the newest run of the agent, or nothing before the first run."""
+    row = conn.execute(
+        "SELECT run_id FROM runs ORDER BY run_id DESC LIMIT 1"
+    ).fetchone()
+    return run_detail(conn, row["run_id"]) if row else None

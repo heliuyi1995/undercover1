@@ -1,5 +1,13 @@
 import { vi } from "vitest";
-import type { Claim, Handler, History, Policy, QueueItem, Step } from "./api";
+import type {
+  Claim,
+  Handler,
+  History,
+  Policy,
+  QueueItem,
+  Run,
+  Step,
+} from "./api";
 
 export function item(overrides: Partial<QueueItem> = {}): QueueItem {
   return {
@@ -138,5 +146,28 @@ export function stubClaimApi(api: ClaimApi) {
     if (url === "/api/handlers") return json(api.handlers ?? handlers);
     const current = api.claim();
     return current ? json(current) : json({ detail: "Claim not found" }, 404);
+  });
+}
+
+export function run(overrides: Partial<Run> = {}): Run {
+  return {
+    run_id: 1,
+    started_at: "2026-12-02T10:42:00+00:00",
+    cap: 5,
+    todos: [],
+    summary: null,
+    finished_at: null,
+    ...overrides,
+  };
+}
+
+// The queue page asks for the claims and for the latest run on each refresh.
+export function stubQueueApi(
+  claims: () => QueueItem[],
+  latest: () => Run | null = () => null,
+) {
+  return stubApi((url) => {
+    if (url === "/api/runs/latest") return json(latest());
+    return json(claims());
   });
 }

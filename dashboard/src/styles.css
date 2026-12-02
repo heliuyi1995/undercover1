@@ -315,6 +315,35 @@ td.num {
   margin: 0;
 }
 
+.run-facts {
+  margin-top: 0;
+}
+
+.todos {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 6px;
+}
+
+.todos li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+/* The same width for every label, so the items line up. */
+.todos .status {
+  min-width: 140px;
+  text-align: center;
+}
+
+.run-summary {
+  white-space: pre-line;
+  margin-bottom: 0;
+}
+
 .steps,
 .reads {
   padding-left: 22px;

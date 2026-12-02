@@ -31,6 +31,7 @@ it("reads the route from the address", () => {
 it("shows the queue first and follows the header's links", async () => {
   stubApi((url) => {
     if (url === "/api/claims") return json([item()]);
+    if (url === "/api/runs/latest") return json(null);
     if (url === "/api/instructions") {
       return json({ instructions: "# The UnderCover Agent" });
     }

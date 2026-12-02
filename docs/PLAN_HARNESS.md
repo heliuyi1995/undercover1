@@ -149,12 +149,12 @@ Builds the storage and the display for item 2 of the brief. The queue agent fill
 
 Success criteria:
 
-- [ ] `uv run pytest backend` passes, with tests for each new route and each refusal above
-- [ ] A test finds no latest run on a new database, then the newer of two runs
-- [ ] `npx vitest run --root dashboard` passes, with tests that find each status shown by its label as well as its color, the count of items done, the summary of a finished run, and the message before any run
-- [ ] A test changes the stubbed run's list and finds the change on the page after the next refresh, with no reload
-- [ ] `npm run e2e` passes, with a new test that starts a run and saves a list through the API, finds it on the queue page, saves it again with an item done and finds it ticked off without a reload, then finishes the run and finds the summary
-- [ ] `npm run check:python` and `npm run check:ts` pass
+- [x] `uv run pytest backend` passes, with tests for each new route and each refusal above
+- [x] A test finds no latest run on a new database, then the newer of two runs
+- [x] `npx vitest run --root dashboard` passes, with tests that find each status shown by its label as well as its color, the count of items done, the summary of a finished run, and the message before any run
+- [x] A test changes the stubbed run's list and finds the change on the page after the next refresh, with no reload
+- [x] `npm run e2e` passes, with a new test that starts a run and saves a list through the API, finds it on the queue page, saves it again with an item done and finds it ticked off without a reload, then finishes the run and finds the summary
+- [x] `npm run check:python` and `npm run check:ts` pass
 
 ## Phase 4: the queue agent
 

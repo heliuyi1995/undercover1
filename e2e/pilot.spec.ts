@@ -158,3 +158,45 @@ test("the claim page lists the sections the agent read", async ({
     "Claims manual, 7. Interpretation notes",
   ]);
 });
+
+test("the queue page shows the run's to-do list as the agent ticks it off", async ({
+  page,
+  request,
+}) => {
+  const started = await request.post("/api/runs", { data: { cap: 2 } });
+  expect(started.ok()).toBe(true);
+  const { run_id: runId } = (await started.json()) as { run_id: number };
+  const save = async (statuses: string[]) => {
+    const todos = ["Work CLM-1006", "Work CLM-1007", "Write the summary"].map(
+      (content, index) => ({ content, status: statuses[index] }),
+    );
+    const response = await request.put(`/api/runs/${String(runId)}/todos`, {
+      data: { todos },
+    });
+    expect(response.ok()).toBe(true);
+  };
+  await save(["in_progress", "pending", "pending"]);
+  await page.goto("/");
+  const list = page.getByRole("list", { name: "To-do list" });
+  await expect(list.getByRole("listitem")).toHaveText([
+    "In progressWork CLM-1006",
+    "To doWork CLM-1007",
+    "To doWrite the summary",
+  ]);
+  await page.evaluate(() => {
+    document.body.dataset.loaded = "once";
+  });
+  await save(["done", "in_progress", "pending"]);
+  await expect(list.getByRole("listitem").first()).toHaveText(
+    "DoneWork CLM-1006",
+  );
+  await expect(page.getByText(/up to 2 claims · 1 of 3 done/)).toBeVisible();
+  const finished = await request.post(`/api/runs/${String(runId)}/finish`, {
+    data: { summary: "Two claims worked: both declined." },
+  });
+  expect(finished.ok()).toBe(true);
+  await expect(
+    page.getByText("Two claims worked: both declined."),
+  ).toBeVisible();
+  await expect(page.locator("body")).toHaveAttribute("data-loaded", "once");
+});

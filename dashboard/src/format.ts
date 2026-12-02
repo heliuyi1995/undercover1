@@ -46,3 +46,15 @@ const day = new Intl.DateTimeFormat("en-US", {
 export function date(isoDate: string): string {
   return day.format(new Date(isoDate.slice(0, 10)));
 }
+
+const moment = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+// A moment in the viewer's own time zone, such as "Dec 2, 10:42 AM".
+export function time(isoMoment: string): string {
+  return moment.format(new Date(isoMoment));
+}

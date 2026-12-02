@@ -8,6 +8,7 @@ def reset() -> int:
     db.init()
     conn = db.connect()
     with conn:
+        conn.execute("DELETE FROM runs")
         conn.execute("DELETE FROM steps")
         conn.execute("DELETE FROM payments")
         conn.execute("DELETE FROM decisions")

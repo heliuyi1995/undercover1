@@ -1,7 +1,8 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { QueuePage } from "./QueuePage";
-import { item, json, stubApi } from "./testing";
+import type { Todo } from "./api";
+import { item, json, run, stubApi, stubQueueApi } from "./testing";
 
 afterEach(() => {
   cleanup();
@@ -9,20 +10,18 @@ afterEach(() => {
 });
 
 it("shows each claim in queue order, with links and money", async () => {
-  stubApi(() =>
-    json([
-      item(),
-      item({
-        claim_id: "CLM-1002",
-        customer_name: "Tom Reyes",
-        claim_type: "baggage",
-        amount_claimed: 1150,
-        status: "decided",
-        decision: "approve",
-        payout: 1000,
-      }),
-    ]),
-  );
+  stubQueueApi(() => [
+    item(),
+    item({
+      claim_id: "CLM-1002",
+      customer_name: "Tom Reyes",
+      claim_type: "baggage",
+      amount_claimed: 1150,
+      status: "decided",
+      decision: "approve",
+      payout: 1000,
+    }),
+  ]);
   render(<QueuePage />);
   const rows = within(await screen.findByRole("table")).getAllByRole("row");
   expect(rows).toHaveLength(3);
@@ -37,18 +36,16 @@ it("shows each claim in queue order, with links and money", async () => {
 });
 
 it("counts the claims in every state", async () => {
-  stubApi(() =>
-    json([
-      item({ claim_id: "A" }),
-      item({ claim_id: "B" }),
-      item({ claim_id: "C", status: "in_progress" }),
-      item({ claim_id: "D", status: "awaiting_sign_off" }),
-      item({ claim_id: "E", status: "decided" }),
-      item({ claim_id: "F", status: "decided" }),
-      item({ claim_id: "G", status: "decided" }),
-      item({ claim_id: "H", status: "left_for_handler", attempts: 2 }),
-    ]),
-  );
+  stubQueueApi(() => [
+    item({ claim_id: "A" }),
+    item({ claim_id: "B" }),
+    item({ claim_id: "C", status: "in_progress" }),
+    item({ claim_id: "D", status: "awaiting_sign_off" }),
+    item({ claim_id: "E", status: "decided" }),
+    item({ claim_id: "F", status: "decided" }),
+    item({ claim_id: "G", status: "decided" }),
+    item({ claim_id: "H", status: "left_for_handler", attempts: 2 }),
+  ]);
   render(<QueuePage />);
   expect((await screen.findByLabelText("Waiting count")).textContent).toBe("2");
   expect(screen.getByLabelText("In progress count").textContent).toBe("1");
@@ -62,15 +59,13 @@ it("counts the claims in every state", async () => {
 });
 
 it("labels every status in words, not by color alone", async () => {
-  stubApi(() =>
-    json([
-      item({ claim_id: "A" }),
-      item({ claim_id: "B", status: "in_progress" }),
-      item({ claim_id: "C", status: "awaiting_sign_off" }),
-      item({ claim_id: "D", status: "decided" }),
-      item({ claim_id: "E", status: "left_for_handler" }),
-    ]),
-  );
+  stubQueueApi(() => [
+    item({ claim_id: "A" }),
+    item({ claim_id: "B", status: "in_progress" }),
+    item({ claim_id: "C", status: "awaiting_sign_off" }),
+    item({ claim_id: "D", status: "decided" }),
+    item({ claim_id: "E", status: "left_for_handler" }),
+  ]);
   render(<QueuePage />);
   const table = await screen.findByRole("table");
   for (const label of [
@@ -86,7 +81,7 @@ it("labels every status in words, not by color alone", async () => {
 
 it("refreshes the queue on its own", async () => {
   let decided = false;
-  stubApi(() => json([item({ status: decided ? "decided" : "waiting" })]));
+  stubQueueApi(() => [item({ status: decided ? "decided" : "waiting" })]);
   render(<QueuePage refreshMs={50} />);
   const table = await screen.findByRole("table");
   expect(await within(table).findByText("Waiting")).toBeDefined();
@@ -110,4 +105,85 @@ it("says so when the backend answers with an error", async () => {
   stubApi(() => json({ detail: "Database is locked" }, 500));
   render(<QueuePage />);
   expect(await screen.findByRole("alert")).toBeDefined();
+});
+
+const PLAN: Todo[] = [
+  { content: "Work CLM-1001", status: "done" },
+  { content: "Work CLM-1002", status: "in_progress" },
+  { content: "Work CLM-1003", status: "pending" },
+  { content: "Work CLM-1004", status: "left_for_handler" },
+];
+
+it("says when the agent has not run yet", async () => {
+  stubQueueApi(() => [item()]);
+  render(<QueuePage />);
+  expect(await screen.findByText("The agent has not run yet.")).toBeDefined();
+});
+
+it("shows the current run's to-do list, each status in words", async () => {
+  stubQueueApi(
+    () => [item()],
+    () => run({ cap: 4, todos: PLAN }),
+  );
+  render(<QueuePage />);
+  const list = await screen.findByRole("list", { name: "To-do list" });
+  const items = within(list).getAllByRole("listitem");
+  expect(items.map((li) => li.textContent)).toEqual([
+    "DoneWork CLM-1001",
+    "In progressWork CLM-1002",
+    "To doWork CLM-1003",
+    "Left for a handlerWork CLM-1004",
+  ]);
+  for (const li of items) {
+    expect(li.querySelector(".status")?.className).toMatch(/status-/);
+  }
+  expect(screen.getByText(/up to 4 claims · 1 of 4 done/)).toBeDefined();
+  expect(screen.getByText(/^Started Dec 2, /)).toBeDefined();
+});
+
+it("ticks the list off as it changes, with no reload", async () => {
+  let todos = PLAN.slice(0, 2);
+  stubQueueApi(
+    () => [item()],
+    () => run({ todos }),
+  );
+  render(<QueuePage refreshMs={50} />);
+  expect(await screen.findByText(/1 of 2 done/)).toBeDefined();
+  todos = [
+    { content: "Work CLM-1001", status: "done" },
+    { content: "Work CLM-1002", status: "done" },
+  ];
+  expect(await screen.findByText(/2 of 2 done/)).toBeDefined();
+});
+
+it("shows the summary when the run finishes", async () => {
+  stubQueueApi(
+    () => [item()],
+    () =>
+      run({
+        cap: 1,
+        todos: [{ content: "Work CLM-1001", status: "done" }],
+        summary: "One claim worked.\nApproved: 1, paid $340.00.",
+        finished_at: "2026-12-02T10:51:00+00:00",
+      }),
+  );
+  render(<QueuePage />);
+  expect(
+    await screen.findByRole("heading", { name: "Summary for the handlers" }),
+  ).toBeDefined();
+  expect(screen.getByText(/Approved: 1, paid \$340\.00\./)).toBeDefined();
+  expect(
+    screen.getByText(/, finished Dec 2, .* · up to 1 claim ·/),
+  ).toBeDefined();
+});
+
+it("says when the run has no to-do list yet", async () => {
+  stubQueueApi(
+    () => [item()],
+    () => run(),
+  );
+  render(<QueuePage />);
+  expect(
+    await screen.findByText("The agent has not written its to-do list yet."),
+  ).toBeDefined();
 });

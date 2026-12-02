@@ -100,6 +100,25 @@ export interface Step {
   text: string;
 }
 
+export type TodoStatus =
+  "pending" | "in_progress" | "done" | "left_for_handler";
+
+// One item on the agent's to-do list for a run.
+export interface Todo {
+  content: string;
+  status: TodoStatus;
+}
+
+// One time the agent worked the queue: its cap, its plan and how it ended.
+export interface Run {
+  run_id: number;
+  started_at: string;
+  cap: number;
+  todos: Todo[];
+  summary: string | null;
+  finished_at: string | null;
+}
+
 export interface Handler {
   handler_id: string;
   name: string;
@@ -147,6 +166,11 @@ export function postJson<T>(path: string, body: unknown): Promise<T> {
 
 export function getQueue(): Promise<QueueItem[]> {
   return getJson<QueueItem[]>("/api/claims");
+}
+
+// The newest run, or null before the agent has ever run.
+export function getLatestRun(): Promise<Run | null> {
+  return getJson<Run | null>("/api/runs/latest");
 }
 
 export async function getInstructions(): Promise<string> {

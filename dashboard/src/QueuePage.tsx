@@ -1,4 +1,4 @@
-import { getQueue, type QueueItem } from "./api";
+import { getLatestRun, getQueue, type QueueItem, type Run } from "./api";
 import {
   DECISION_LABEL,
   money,
@@ -7,12 +7,25 @@ import {
   typeLabel,
 } from "./format";
 import { usePolling } from "./polling";
+import { RunPanel } from "./RunPanel";
 import { StatusBadge } from "./StatusBadge";
 
+interface QueueView {
+  claims: QueueItem[];
+  run: Run | null;
+}
+
+// The queue and the latest run, fetched together on every refresh.
+async function loadQueueView(): Promise<QueueView> {
+  const [claims, run] = await Promise.all([getQueue(), getLatestRun()]);
+  return { claims, run };
+}
+
+// Every two seconds, so the to-do list moves as the agent works.
 export function QueuePage({
-  refreshMs = 5000,
+  refreshMs = 2000,
 }: Readonly<{ refreshMs?: number }>) {
-  const { data, error } = usePolling(getQueue, refreshMs);
+  const { data, error } = usePolling(loadQueueView, refreshMs);
   return (
     <section>
       <h1>Claims queue</h1>
@@ -24,8 +37,9 @@ export function QueuePage({
       )}
       {data ? (
         <>
-          <Counts claims={data} />
-          <QueueTable claims={data} />
+          <RunPanel run={data.run} />
+          <Counts claims={data.claims} />
+          <QueueTable claims={data.claims} />
         </>
       ) : (
         !error && <p className="muted">Loading the queue.</p>
