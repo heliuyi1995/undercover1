@@ -1,6 +1,6 @@
 # Status
 
-The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PLAN_HARNESS.md` is being built: Phases 1 to 4 are done.
+The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PLAN_HARNESS.md` is built: Phases 1 to 5, with a trial of five claims on DeepSeek V4.1 Flash.
 
 - `backend/`: FastAPI on SQLite. `backend/db.py` creates `undercover.db` at the repo root and seeds it from `data/` the first time the backend starts, and never again, so a restart keeps the work done. A database from the pilot gains the `attempts` column and the `runs` table when the backend starts.
   - Read routes: `GET /api/claims`, `/api/claims/{claim_id}`, `/api/policies/{policy_id}`, `/api/customers/{customer_id}/history`, `/api/handlers`, `/api/claims/{claim_id}/steps`, `/api/instructions`, `/api/documents/{document_id}/sections/{section}`, `/api/runs/latest` and `/api/health`.
