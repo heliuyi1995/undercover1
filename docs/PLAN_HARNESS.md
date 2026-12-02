@@ -210,14 +210,16 @@ Success criteria:
 - [x] While the run works, the Playwright MCP server shows the to-do list on the queue page filling in and its items being ticked off, without a reload
 - [x] Afterwards, the Playwright MCP server shows on each of the five claims' pages its steps and the sections it read, including at least one section of the claims manual
 - [x] The queue page shows the run's summary
-- [ ] Every reason in the trial is two or three sentences and names a section. Not quite: all five name a section, but CLM-1018, a referral asking for proof of value, took four sentences. The claim instructions now say never more than three, even when asking for a document; this is not yet checked with another trial
+- [x] Every reason in the trial is two or three sentences and names a section. In the first full trial CLM-1018, a referral asking for proof of value, took four sentences; the claim instructions now say never more than three, even when asking for a document, and in the second trial all five reasons had two or three
 - [x] `npm run check` passes
 
 Notes from the trial, on 2026-12-02:
 
 - The Playwright MCP server would not connect in this session, so the browser checks used Playwright itself, from a script, with the same headless Chromium.
 - The first trial was stopped by the computer running out of memory after two claims. That showed a run could be left open, now fixed (Phase 4). The second trial, after a fresh reseed, ran to the end: five claims in 8 minutes 23 seconds, three approved (one paid, two waiting for sign-off), one declined and one referred, with between 7 and 11 sections read on each claim, the claims manual among them. The to-do list was written at 28 seconds and ticked off one claim at a time, and the summary showed on the queue page.
-- The run finished with its last item, the summary, still in progress, because the agent ended the run before ticking it. The queue agent's instructions now say to save the list with every item done before `finish_run`; this too waits for the next trial.
+- The run finished with its last item, the summary, still in progress, because the agent ended the run before ticking it. The queue agent's instructions now say to save the list with every item done before `finish_run`.
+- A second trial, after another reseed, checked both changes to the instructions: five claims in 8 minutes 48 seconds, every reason two or three sentences, and the finished run with all seven items done.
+- The two trials gave CLM-1011 different payouts: $1,150.00, then $1,290.00. Read against the wording and section 7 of the manual, $1,150.00 holds: the tuxedo's jacket and trousers are one item, a suit, and the four shirts are four items. The second run had it the other way round. Both payouts were over $1,000, so a handler checks the calculation before anything is paid. Measuring how often the agent is right is the job of evaluations, which are not part of this build.
 
 ## Not in this build
 
