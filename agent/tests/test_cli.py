@@ -82,6 +82,22 @@ def test_the_cli_releases_a_claim_an_earlier_run_left_in_progress(
     assert api.get("/api/claims/CLM-1005").json()["status"] == "waiting"
 
 
+def test_the_cli_ends_a_run_whose_program_was_stopped(api, declines, capsys):
+    # A run that a stopped program left open, halfway through its list.
+    run_id = api.post("/api/runs", json={"cap": 5}).json()["run_id"]
+    todos = [{"content": "Work CLM-1001", "status": "in_progress"}]
+    api.put(f"/api/runs/{run_id}/todos", json={"todos": todos})
+    cli.main(["CLM-1002"])
+    out = capsys.readouterr().out
+    assert out.splitlines()[0] == (
+        f"Run {run_id}: ended, it had stopped before it finished"
+    )
+    run = api.get("/api/runs/latest").json()
+    assert run["finished_at"]
+    assert run["summary"].startswith("The run stopped before it finished")
+    assert "Queue: 25 waiting" in run["summary"]
+
+
 def test_the_cli_reports_a_decided_claim(api, capsys):
     api.post("/api/claims/CLM-1001/start")
     api.post("/api/claims/CLM-1001/decision", json=DECLINE)

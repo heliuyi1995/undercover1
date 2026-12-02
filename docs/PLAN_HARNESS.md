@@ -172,7 +172,7 @@ Builds items 1, 2, 3 and 7 of the brief, and the check for missed claims from it
   - Check the queue before finishing.
   - End with a summary of a few lines for the handlers: how many claims were approved, declined and referred, the total paid, the claims waiting for sign-off, and the claims left for a handler and why.
 - `GET /api/instructions` returns both sets of instructions. The instructions page shows them under Running the queue and Working a claim.
-- If the queue agent stops before `finish_run`, for example at its limit of model calls, the command line ends the run with a summary that says it stopped early and gives the counts, so no run is left open.
+- If the queue agent stops before `finish_run`, for example at its limit of model calls, the command line ends the run with a summary that says it stopped early and gives the counts, so no run is left open. A run left open because its program was stopped, for example when the computer ran out of memory during the first trial, is ended when the next command starts. (Added after that trial.)
 - The command line: `uv run -m agent` runs the queue with a cap of every waiting claim, `uv run -m agent --cap 5` caps it at five, and `uv run -m agent CLM-1001` works one claim through `work_claim`. Each prints the summary or the claim's line, then the count of claims in each state.
 - `list_claims` adds `submitted_on`, for the queue agent's order.
 
@@ -186,6 +186,7 @@ Success criteria:
 - [x] A scripted run where a claim fails twice leaves it for a handler and still finishes
 - [x] A scripted `finish_run` with a waiting claim still within the cap is refused, naming the claim. After `work_claim` on that claim, `finish_run` succeeds and the run has its summary
 - [x] A scripted queue agent that stops without `finish_run` has its run ended by the command line with a summary that says it stopped early
+- [x] A test ends a run that a stopped program left open, when the next command starts
 - [x] A test finds that the claim agent's first model call on its second claim holds only the system prompt and one user message, with nothing from the first claim, and that `work_claim` returns a single line
 - [x] A test finds every step of a claim worked in a queue run recorded on that claim
 - [x] A test shows the queue agent's tools are exactly the four, and none of them reads a claim's story, decides or pays

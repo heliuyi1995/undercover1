@@ -31,7 +31,7 @@ The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PL
    - `uv run -m agent --cap 5` starts a run of the queue agent on at most five claims, leaving the rest waiting. It prints the line for each claim as it is worked, then the run's summary and the count of claims in each state and with each decision. Use a cap for trials, so they cost little.
    - `uv run -m agent` starts a run on every waiting claim.
    - `uv run -m agent CLM-1001` works one claim with the claim agent alone, with no run or to-do list.
-   - Before it starts, each releases any claim a run that stopped partway left in progress.
+   - Before it starts, each releases any claim a run that stopped partway left in progress, and ends that run, so the dashboard no longer shows it as running.
 3. Open http://localhost:5173 to watch the run's to-do list fill in and get ticked off, and open a claim to watch its steps and the sections the agent reads.
 4. A payout over $1,000 waits for sign-off: open the claim in the dashboard, choose a handler and press Sign off.
 
