@@ -123,11 +123,25 @@ function DecisionPanel({
   onSigned,
 }: Readonly<{ claim: Claim; handlers: Handler[]; onSigned: () => void }>) {
   const { decision, payment } = claim;
+  // The agent tried this claim twice and could not finish it, so a person
+  // has to pick it up. What went wrong is in the steps, as Problem.
+  const leftNote = claim.status === "left_for_handler" && (
+    <p className="alert" role="status">
+      Left for a handler after {claim.attempts} attempts. The problems are in
+      the agent's steps.
+    </p>
+  );
   if (!decision) {
-    return <p className="muted">No decision yet.</p>;
+    return (
+      <>
+        {leftNote}
+        <p className="muted">No decision yet.</p>
+      </>
+    );
   }
   return (
     <>
+      {leftNote}
       <p className="decision-line">
         <strong>{DECISION_LABEL[decision.decision]}</strong> ·{" "}
         <span className="mono">{money(decision.payout)}</span> ·{" "}

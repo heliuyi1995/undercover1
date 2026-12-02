@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS claims (
     claim_id TEXT PRIMARY KEY,
     position INTEGER NOT NULL,
     status TEXT NOT NULL,
-    data TEXT NOT NULL
+    data TEXT NOT NULL,
+    attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS decisions (
     claim_id TEXT PRIMARY KEY REFERENCES claims,
@@ -67,9 +68,25 @@ def init() -> None:
     conn = connect()
     with conn:
         conn.executescript(SCHEMA)
+        add_attempts(conn)
         if conn.execute("SELECT COUNT(*) FROM claims").fetchone()[0] == 0:
             seed(conn)
     conn.close()
+
+
+def add_attempts(conn: sqlite3.Connection) -> None:
+    """Give a database from the pilot the attempts column the harness counts.
+
+    CREATE TABLE IF NOT EXISTS leaves an existing table as it is, so a database
+    made before this column existed needs it added. Every claim that has left
+    the queue was started at least once, so it counts one attempt.
+    """
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(claims)")}
+    if "attempts" not in columns:
+        conn.execute(
+            "ALTER TABLE claims ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0"
+        )
+        conn.execute("UPDATE claims SET attempts = 1 WHERE status != 'waiting'")
 
 
 def seed(conn: sqlite3.Connection) -> None:
@@ -89,6 +106,7 @@ def seed(conn: sqlite3.Connection) -> None:
         [(p["policy_id"], json.dumps(p)) for p in load("policies.json")],
     )
     conn.executemany(
-        "INSERT INTO claims VALUES (?, ?, 'waiting', ?)",
+        "INSERT INTO claims (claim_id, position, status, data)"
+        " VALUES (?, ?, 'waiting', ?)",
         [(c["claim_id"], i, json.dumps(c)) for i, c in enumerate(load("claims.json"))],
     )

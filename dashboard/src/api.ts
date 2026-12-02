@@ -1,5 +1,9 @@
 export type Status =
-  "waiting" | "in_progress" | "awaiting_sign_off" | "decided";
+  | "waiting"
+  | "in_progress"
+  | "awaiting_sign_off"
+  | "decided"
+  | "left_for_handler";
 export type DecisionKind = "approve" | "decline" | "refer";
 
 export interface QueueItem {
@@ -8,6 +12,7 @@ export interface QueueItem {
   claim_type: string;
   amount_claimed: number;
   status: Status;
+  attempts: number;
   decision: DecisionKind | null;
   payout: number | null;
 }
@@ -52,6 +57,8 @@ export interface Claim {
   amount_claimed: number;
   documents: ClaimDocument[];
   status: Status;
+  // How many times the agent has started this claim.
+  attempts: number;
   decision: Decision | null;
   payment: Payment | null;
 }
@@ -88,7 +95,8 @@ export interface Step {
   thread_id: string;
   at: string;
   // "read" is a section of the policy wording or the claims manual the agent read.
-  kind: "tool_call" | "tool_result" | "read" | "answer";
+  // "problem" is an attempt that failed, recorded when the claim was put back.
+  kind: "tool_call" | "tool_result" | "read" | "answer" | "problem";
   text: string;
 }
 

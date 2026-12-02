@@ -19,7 +19,11 @@ LABELS = {
     "in_progress": "in progress",
     "awaiting_sign_off": "waiting for sign-off",
     "decided": "decided",
+    "left_for_handler": "left for a handler",
 }
+# A claim the agent fails to finish goes back in the queue. On its second
+# failed attempt it is left for a handler instead, so it can never loop forever.
+MAX_ATTEMPTS = 2
 
 
 @asynccontextmanager
@@ -62,6 +66,13 @@ class Step(BaseModel):
     text: str
 
 
+class Release(BaseModel):
+    """Why the agent could not finish a claim."""
+
+    thread_id: str
+    reason: str = Field(description="What went wrong, in one line")
+
+
 def connection() -> Iterator[sqlite3.Connection]:
     """Open a database connection for one request."""
     conn = db.connect()
@@ -97,9 +108,9 @@ def found(row: sqlite3.Row | None, what: str) -> sqlite3.Row:
 
 
 def claim_row(conn: sqlite3.Connection, claim_id: str) -> sqlite3.Row:
-    """Return a claim's status and data, or answer 404."""
+    """Return a claim's status, attempts and data, or answer 404."""
     row = conn.execute(
-        "SELECT status, data FROM claims WHERE claim_id = ?", (claim_id,)
+        "SELECT status, attempts, data FROM claims WHERE claim_id = ?", (claim_id,)
     ).fetchone()
     return found(row, f"Claim {claim_id}")
 
@@ -127,6 +138,7 @@ def claim_detail(conn: sqlite3.Connection, claim_id: str) -> dict[str, Any]:
     return {
         **json.loads(row["data"]),
         "status": row["status"],
+        "attempts": row["attempts"],
         "decision": dict(decision) if decision else None,
         "payment": dict(payment) if payment else None,
     }
@@ -157,7 +169,7 @@ def health() -> dict[str, str]:
 def list_claims(conn: Conn) -> list[dict[str, Any]]:
     """List the claims queue in order, with each claim's status and decision."""
     rows = conn.execute(
-        "SELECT c.claim_id, c.status, c.data,"
+        "SELECT c.claim_id, c.status, c.attempts, c.data,"
         " json_extract(cu.data, '$.name') AS customer_name, d.decision, d.payout"
         " FROM claims c"
         " JOIN customers cu ON cu.customer_id = json_extract(c.data, '$.customer_id')"
@@ -174,6 +186,7 @@ def list_claims(conn: Conn) -> list[dict[str, Any]]:
                 "claim_type": claim["claim_type"],
                 "amount_claimed": claim["amount_claimed"],
                 "status": row["status"],
+                "attempts": row["attempts"],
                 "decision": row["decision"],
                 "payout": row["payout"],
             }
@@ -254,13 +267,43 @@ def read_section(document_id: str, section: int) -> dict[str, str]:
 
 @app.post("/api/claims/{claim_id}/start", operation_id="start_claim")
 def start_claim(claim_id: str, conn: Conn) -> dict[str, Any]:
-    """Mark a claim as in progress before the agent works it."""
+    """Mark a waiting claim as in progress and count the attempt."""
     status = claim_row(conn, claim_id)["status"]
-    if status not in ("waiting", "in_progress"):
+    if status != "waiting":
+        # Only a waiting claim can start, so two workers never hold one claim.
         raise refuse(409, f"Claim {claim_id} is {LABELS[status]}")
     with conn:
         conn.execute(
-            "UPDATE claims SET status = 'in_progress' WHERE claim_id = ?", (claim_id,)
+            "UPDATE claims SET status = 'in_progress', attempts = attempts + 1"
+            " WHERE claim_id = ?",
+            (claim_id,),
+        )
+    return claim_detail(conn, claim_id)
+
+
+@app.post("/api/claims/{claim_id}/release", operation_id="release_claim")
+def release_claim(claim_id: str, body: Release, conn: Conn) -> dict[str, Any]:
+    """Put back a claim the agent could not finish, in the queue or for a handler."""
+    row = claim_row(conn, claim_id)
+    if row["status"] != "in_progress":
+        raise refuse(
+            409, f"Claim {claim_id} is {LABELS[row['status']]}, not in progress"
+        )
+    attempts = row["attempts"]
+    if attempts < MAX_ATTEMPTS:
+        status, outcome = "waiting", "Back in the queue."
+    else:
+        status, outcome = "left_for_handler", "Left for a handler."
+    # The problem is recorded as a step, so the claim page shows what went wrong.
+    text = f"Attempt {attempts} failed. {outcome} {body.reason.strip()}"
+    with conn:
+        conn.execute(
+            "INSERT INTO steps (claim_id, thread_id, at, kind, text)"
+            " VALUES (?, ?, ?, 'problem', ?)",
+            (claim_id, body.thread_id, now(), text),
+        )
+        conn.execute(
+            "UPDATE claims SET status = ? WHERE claim_id = ?", (status, claim_id)
         )
     return claim_detail(conn, claim_id)
 
@@ -295,6 +338,12 @@ def record_decision(claim_id: str, body: Decision, conn: Conn) -> dict[str, Any]
     row = claim_row(conn, claim_id)
     if row["status"] != "in_progress":
         raise refuse(409, f"Claim {claim_id} is {LABELS[row['status']]}")
+    # An approved claim stays in progress until it is paid. If the agent failed
+    # before paying, the next attempt must pay that decision, not make another.
+    if conn.execute(
+        "SELECT 1 FROM decisions WHERE claim_id = ?", (claim_id,)
+    ).fetchone():
+        raise refuse(409, f"Claim {claim_id} already has a decision")
     problem = decision_problem(body, json.loads(row["data"])["amount_claimed"])
     if problem:
         raise refuse(422, problem)
@@ -306,7 +355,7 @@ def record_decision(claim_id: str, body: Decision, conn: Conn) -> dict[str, Any]
         status = "in_progress"
     with conn:
         conn.execute(
-            "INSERT OR REPLACE INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
+            "INSERT INTO decisions VALUES (?, ?, ?, ?, ?, ?)",
             (
                 claim_id,
                 body.decision,

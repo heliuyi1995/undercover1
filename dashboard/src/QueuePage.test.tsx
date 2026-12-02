@@ -46,6 +46,7 @@ it("counts the claims in every state", async () => {
       item({ claim_id: "E", status: "decided" }),
       item({ claim_id: "F", status: "decided" }),
       item({ claim_id: "G", status: "decided" }),
+      item({ claim_id: "H", status: "left_for_handler", attempts: 2 }),
     ]),
   );
   render(<QueuePage />);
@@ -55,6 +56,9 @@ it("counts the claims in every state", async () => {
     "1",
   );
   expect(screen.getByLabelText("Decided count").textContent).toBe("3");
+  expect(screen.getByLabelText("Left for a handler count").textContent).toBe(
+    "1",
+  );
 });
 
 it("labels every status in words, not by color alone", async () => {
@@ -64,6 +68,7 @@ it("labels every status in words, not by color alone", async () => {
       item({ claim_id: "B", status: "in_progress" }),
       item({ claim_id: "C", status: "awaiting_sign_off" }),
       item({ claim_id: "D", status: "decided" }),
+      item({ claim_id: "E", status: "left_for_handler" }),
     ]),
   );
   render(<QueuePage />);
@@ -73,6 +78,7 @@ it("labels every status in words, not by color alone", async () => {
     "In progress",
     "Waiting for sign-off",
     "Decided",
+    "Left for a handler",
   ]) {
     expect(within(table).getByText(label).className).toContain("status");
   }

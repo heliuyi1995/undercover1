@@ -117,6 +117,36 @@ it("lists the sections the agent read, in the order it read them", async () => {
   expect(screen.getAllByText("Read")).toHaveLength(2);
 });
 
+it("says when a claim is left for a handler, with its problems", async () => {
+  const problem = (at: string, text: string): Step => ({
+    thread_id: "t",
+    at,
+    kind: "problem",
+    text,
+  });
+  stubClaimApi({
+    claim: () => claim({ status: "left_for_handler", attempts: 2 }),
+    steps: [
+      problem("1", "Attempt 1 failed. Back in the queue. ReadTimeout"),
+      problem("2", "Attempt 2 failed. Left for a handler. ReadTimeout"),
+    ],
+  });
+  render(<ClaimPage claimId="CLM-1001" />);
+  expect(
+    (await screen.findByRole("status")).textContent.replaceAll(/\s+/g, " "),
+  ).toBe(
+    "Left for a handler after 2 attempts. The problems are in the agent's steps.",
+  );
+  expect(screen.getAllByText("Left for a handler")).toHaveLength(1);
+  expect(screen.getAllByText("Problem")).toHaveLength(2);
+  expect(
+    screen.getByText("Attempt 2 failed. Left for a handler. ReadTimeout", {
+      selector: "summary span",
+    }),
+  ).toBeDefined();
+  expect(screen.getByText("No decision yet.")).toBeDefined();
+});
+
 it("says when a claim is not found, with a way back", async () => {
   stubClaimApi({ claim: () => null });
   render(<ClaimPage claimId="CLM-9999" />);

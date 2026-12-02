@@ -1,47 +1,23 @@
 """Work claims from the command line: `uv run -m agent [CLAIM_ID ...]`."""
 
 import sys
-import uuid
 from collections import Counter
 
-from agent.main import RefusedError, fetch, run
-
-LABELS = {
-    "waiting": "waiting",
-    "in_progress": "in progress",
-    "awaiting_sign_off": "waiting for sign-off",
-    "decided": "decided",
-}
+from agent.claim_agent import release, work_claim
+from agent.main import LABELS, fetch
 
 
-def money(amount: float) -> str:
-    """Format an amount in US dollars, such as $1,250.00."""
-    return f"${amount:,.2f}"
+def recover() -> None:
+    """Release the claims an earlier run left in progress.
 
-
-def outcome(claim_id: str) -> str:
-    """Describe where a claim stands after the agent has worked it."""
-    claim = fetch("GET", f"/api/claims/{claim_id}")
-    decision, payment = claim["decision"], claim["payment"]
-    if decision is None:
-        return "unfinished: no decision recorded"
-    line = f"{decision['decision']} {money(decision['payout'])}"
-    if claim["status"] == "awaiting_sign_off":
-        return f"{line}, waiting for a handler's sign-off"
-    if decision["decision"] == "approve" and payment is None:
-        return f"{line}, unfinished: approved but not paid"
-    return line
-
-
-def work(claim_id: str) -> str:
-    """Run the agent on one claim and say how it ended."""
-    try:
-        run(claim_id, f"{claim_id}-{uuid.uuid4().hex[:8]}")
-    except RefusedError as refusal:
-        return f"skipped: {refusal}"
-    except Exception as error:  # one failed claim must not stop the queue
-        return f"failed, still in progress: {error}"
-    return outcome(claim_id)
+    A run that stopped partway, for example with Ctrl+C, leaves the claim it was
+    working in progress. Nothing is working it now, so it counts as a failed
+    attempt and goes back in the queue, or to a handler after its second.
+    """
+    for claim in fetch("GET", "/api/claims"):
+        if claim["status"] == "in_progress":
+            problem = "the run working it stopped before it finished"
+            print(release(claim["claim_id"], "recovery", problem), flush=True)
 
 
 def summary() -> str:
@@ -57,10 +33,11 @@ def summary() -> str:
 
 def main(claim_ids: list[str]) -> None:
     """Work the claims given, or every waiting claim in queue order."""
+    recover()
     queue = fetch("GET", "/api/claims")
     ids = claim_ids or [c["claim_id"] for c in queue if c["status"] == "waiting"]
     for claim_id in ids:
-        print(f"{claim_id}  {work(claim_id)}", flush=True)
+        print(work_claim(claim_id), flush=True)
     print(summary())
 
 

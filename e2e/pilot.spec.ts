@@ -110,6 +110,33 @@ test("the instructions page shows the agent's instructions", async ({
   await expect(page.getByRole("table").nth(1)).toContainText("Repeat claims");
 });
 
+test("a claim that fails twice is left for a handler", async ({
+  page,
+  request,
+}) => {
+  for (const reason of ["ReadTimeout: no answer", "ConnectError: no network"]) {
+    expect((await request.post("/api/claims/CLM-1005/start")).ok()).toBe(true);
+    const released = await request.post("/api/claims/CLM-1005/release", {
+      data: { thread_id: "e2e", reason },
+    });
+    expect(released.ok()).toBe(true);
+  }
+  await page.goto("/");
+  await expect(page.getByLabel("Left for a handler count")).toHaveText("1");
+  await expect(page.locator("tbody tr", { hasText: "CLM-1005" })).toContainText(
+    "Left for a handler",
+  );
+  await page.goto("/#/claims/CLM-1005");
+  await expect(page.locator(".claim-title")).toContainText(
+    "Left for a handler",
+  );
+  await expect(page.getByRole("status")).toContainText("after 2 attempts");
+  await expect(page.locator(".steps summary")).toHaveText([
+    "Problem Attempt 1 failed. Back in the queue. ReadTimeout: no answer",
+    "Problem Attempt 2 failed. Left for a handler. ConnectError: no network",
+  ]);
+});
+
 test("the claim page lists the sections the agent read", async ({
   page,
   request,

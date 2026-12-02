@@ -193,6 +193,12 @@ h2 {
   color: var(--midnight);
 }
 
+/* Raspberry, the brand's fifth color and its color for alerts. */
+.status-left_for_handler {
+  background: var(--raspberry);
+  color: var(--white);
+}
+
 .table-wrap {
   overflow-x: auto;
 }

@@ -113,7 +113,7 @@ Builds item 5 of the brief for a single claim and the one-line report of item 3.
 - `release_claim`: `POST /api/claims/{claim_id}/release` with `thread_id` and `reason`, only for a claim in progress, otherwise 409. It records a step of kind `problem`, such as "Attempt 1 failed: ReadTimeout. Back in the queue.", and moves the claim back to waiting, or to left for a handler on its second attempt.
 - `record_decision` refuses a claim that already has a decision with 409, so no claim is decided twice. `pay_claim` already refuses a second payment.
 - `list_claims` and `get_claim` give each claim's `attempts`.
-- `uv run -m backend.seed` drops and recreates the tables before seeding, so a database from the pilot gains the new column. `docs/STATUS.md` says to run it once after this build.
+- When the backend starts on a database from the pilot, it adds the `attempts` column, counting one attempt for each claim that has left the queue. So `undercover.db` keeps the pilot's work, and no reseed is needed. (The first draft of this plan reseeded instead; adding the column keeps the database working between phases.)
 - `work_claim(claim_id)` in `agent/claim_agent.py` runs the claim agent on a new thread, then reads the claim back. If the claim agent crashed or left the claim in progress, `work_claim` releases it with the reason. It returns one line, such as `CLM-1001: approve $340.00, paid`, `CLM-1016: approve $1,200.00, waiting for a handler's sign-off`, `CLM-1003: attempt 1 failed (ReadTimeout), back in the queue`, `CLM-1003: attempt 2 failed (ReadTimeout), left for a handler` or `CLM-1009: skipped, it is decided`.
 - The claim agent gets `ModelRetryMiddleware`, which retries a failed model call twice with a doubling pause, and the model client times out after 120 seconds. If the retries run out, the error reaches `work_claim`, which releases the claim.
 - The default model becomes `deepseek/deepseek-v4.1-flash` with low reasoning effort. `MODEL_NAME` still overrides it.
@@ -123,18 +123,18 @@ Builds item 5 of the brief for a single claim and the one-line report of item 3.
 
 Success criteria:
 
-- [ ] `uv run pytest backend` passes, with tests that `start_claim` counts an attempt and answers 409 for a claim in progress, decided, waiting for sign-off or left for a handler
-- [ ] A test releases a claim once and finds it waiting with a problem step, then starts and releases it again and finds it left for a handler; releasing a claim that is not in progress answers 409
-- [ ] A test records a decision, finds a second decision refused with 409 and the first unchanged, pays the claim, and finds a second payment refused
-- [ ] A test reseeds a database made with the pilot's tables and finds 25 waiting claims, each with no attempts
-- [ ] `uv run pytest agent` passes. A stub model that fails on its first call and then works shows the retry: the claim is decided and paid, and `work_claim` reports it in one line
-- [ ] A stub model that always fails leaves the claim waiting with a problem step, and `work_claim` reports it back in the queue. A second run leaves it left for a handler
-- [ ] A scripted claim agent that ends without a decision has its claim released. One that approves without paying has its claim released, and the next attempt pays it without recording a second decision
-- [ ] A test shows the command line carries on past a claim that fails, leaves that claim waiting rather than in progress, and releases a claim that an earlier run left in progress before it starts
-- [ ] The test of the model choice finds `deepseek/deepseek-v4.1-flash` with low reasoning effort by default, and the model in `MODEL_NAME` when it is set
-- [ ] `npx vitest run --root dashboard` passes, with tests for the Left for a handler label and count, a problem step, and the claim page of a claim left for a handler
-- [ ] `npm run e2e` passes, with a new test that releases a claim twice through the API and finds Left for a handler on the queue and both problems on the claim page
-- [ ] `npm run check:python` and `npm run check:ts` pass
+- [x] `uv run pytest backend` passes, with tests that `start_claim` counts an attempt and answers 409 for a claim in progress, decided, waiting for sign-off or left for a handler
+- [x] A test releases a claim once and finds it waiting with a problem step, then starts and releases it again and finds it left for a handler; releasing a claim that is not in progress answers 409
+- [x] A test records a decision, finds a second decision refused with 409 and the first unchanged, pays the claim, and finds a second payment refused
+- [x] A test starts the backend on a database made with the pilot's tables and finds the column added, with one attempt on the claim the pilot had started; reseeding it gives 25 waiting claims, each with no attempts
+- [x] `uv run pytest agent` passes. A stub model that fails on its first call and then works shows the retry: the claim is decided and paid, and `work_claim` reports it in one line
+- [x] A stub model that always fails leaves the claim waiting with a problem step, and `work_claim` reports it back in the queue. A second run leaves it left for a handler
+- [x] A scripted claim agent that ends without a decision has its claim released. One that approves without paying has its claim released, and the next attempt pays it without recording a second decision
+- [x] A test shows the command line carries on past a claim that fails, leaves that claim waiting rather than in progress, and releases a claim that an earlier run left in progress before it starts
+- [x] The test of the model choice finds `deepseek/deepseek-v4.1-flash` with low reasoning effort by default, and the model in `MODEL_NAME` when it is set
+- [x] `npx vitest run --root dashboard` passes, with tests for the Left for a handler label and count, a problem step, and the claim page of a claim left for a handler
+- [x] `npm run e2e` passes, with a new test that releases a claim twice through the API and finds Left for a handler on the queue and both problems on the claim page
+- [x] `npm run check:python` and `npm run check:ts` pass
 
 ## Phase 3: runs and their to-do list
 

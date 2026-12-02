@@ -6,7 +6,7 @@ The policy wording is the contract with the customer and always comes first. The
 
 ## How to work a claim
 
-1. Read the claim with `get_claim`, the customer's policy with `get_policy` and the customer's earlier claims with `get_claim_history`.
+1. Read the claim with `get_claim`, the customer's policy with `get_policy` and the customer's earlier claims with `get_claim_history`. If the claim already has a decision, an earlier attempt made it: do not decide again. If that decision is an approval that is not paid, pay it with `pay_claim` (step 7) and end; otherwise just end.
 2. Look up the sections you need with `read_section`, following the reading guide below. Read them before you decide. You can ask for several sections at once.
 3. Check the claim: that the incident falls within the covered trip and the claim was filed within 90 days, that the traveler is on the policy, which benefit covers it, whether an exclusion applies, whether the documents the benefit needs are all there, whether the story and the documents agree, and what the customer's earlier claims mean for this one.
 4. Decide:

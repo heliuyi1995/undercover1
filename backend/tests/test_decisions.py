@@ -36,9 +36,72 @@ def status(client, claim_id):
     return client.get(f"/api/claims/{claim_id}").json()["status"]
 
 
-def test_start_moves_a_waiting_claim_to_in_progress(client):
-    assert start(client, SMALL).json()["status"] == "in_progress"
-    assert start(client, SMALL).status_code == 200
+def release(client, claim_id, reason="ReadTimeout: the model did not answer"):
+    body = {"thread_id": "t", "reason": reason}
+    return client.post(f"/api/claims/{claim_id}/release", json=body)
+
+
+def test_start_moves_a_waiting_claim_to_in_progress_and_counts_an_attempt(client):
+    claim = start(client, SMALL).json()
+    assert claim["status"] == "in_progress"
+    assert claim["attempts"] == 1
+    again = start(client, SMALL)
+    assert again.status_code == 409
+    assert again.json()["detail"] == "Claim CLM-1001 is in progress"
+
+
+def test_a_claim_waiting_for_sign_off_cannot_be_started(client):
+    start(client, BIG)
+    decide(client, BIG, payout=1200.0)
+    response = start(client, BIG)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Claim CLM-1016 is waiting for sign-off"
+
+
+def test_a_claim_that_fails_twice_is_left_for_a_handler(client):
+    start(client, SMALL)
+    first = release(client, SMALL).json()
+    assert first["status"] == "waiting"
+    assert first["attempts"] == 1
+    start(client, SMALL)
+    second = release(client, SMALL, "the agent ended without a decision").json()
+    assert second["status"] == "left_for_handler"
+    assert second["attempts"] == 2
+    problems = [
+        s["text"]
+        for s in client.get(f"/api/claims/{SMALL}/steps").json()
+        if s["kind"] == "problem"
+    ]
+    assert problems == [
+        "Attempt 1 failed. Back in the queue. ReadTimeout: the model did not answer",
+        "Attempt 2 failed. Left for a handler. the agent ended without a decision",
+    ]
+    response = start(client, SMALL)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Claim CLM-1001 is left for a handler"
+
+
+def test_only_a_claim_in_progress_can_be_released(client):
+    response = release(client, SMALL)
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Claim CLM-1001 is waiting, not in progress"
+    assert release(client, "CLM-9999").status_code == 404
+
+
+def test_a_claim_is_never_decided_or_paid_twice(client):
+    start(client, SMALL)
+    decide(client, SMALL, payout=300.0)
+    second = decide(client, SMALL, "approve", 250.0)
+    assert second.status_code == 409
+    assert second.json()["detail"] == "Claim CLM-1001 already has a decision"
+    assert client.get(f"/api/claims/{SMALL}").json()["decision"]["payout"] == 300.0
+    # The agent failed before paying: the claim goes back with its decision kept,
+    # and the next attempt can only pay it.
+    assert release(client, SMALL).json()["status"] == "waiting"
+    start(client, SMALL)
+    assert decide(client, SMALL, "decline", 0).status_code == 409
+    assert pay(client, SMALL, 300.0).json()["status"] == "decided"
+    assert pay(client, SMALL, 300.0).status_code == 409
 
 
 def test_a_decided_claim_cannot_be_started(client):

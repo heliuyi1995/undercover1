@@ -1,16 +1,18 @@
 # Status
 
-The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PLAN_HARNESS.md` is being built: Phase 1 is done.
+The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PLAN_HARNESS.md` is being built: Phases 1 and 2 are done.
 
-- `backend/`: FastAPI on SQLite. `backend/db.py` creates `undercover.db` at the repo root and seeds it from `data/` the first time the backend starts, and never again, so a restart keeps the work done. Read routes: `GET /api/claims`, `/api/claims/{claim_id}`, `/api/policies/{policy_id}`, `/api/customers/{customer_id}/history`, `/api/handlers`, `/api/claims/{claim_id}/steps`, `/api/instructions`, `/api/documents/{document_id}/sections/{section}` and `/api/health`. Actions: `POST /api/claims/{claim_id}/start`, `/steps`, `/decision`, `/payment` and `/sign-off`. The backend refuses a payment over the $1,000 limit in `data/company.json` until a handler with the authority signs off, and checks every decision before it records it. It never reads `data/evals/`.
+- `backend/`: FastAPI on SQLite. `backend/db.py` creates `undercover.db` at the repo root and seeds it from `data/` the first time the backend starts, and never again, so a restart keeps the work done. A database from the pilot gains the `attempts` column when the backend starts. Read routes: `GET /api/claims`, `/api/claims/{claim_id}`, `/api/policies/{policy_id}`, `/api/customers/{customer_id}/history`, `/api/handlers`, `/api/claims/{claim_id}/steps`, `/api/instructions`, `/api/documents/{document_id}/sections/{section}` and `/api/health`. Actions: `POST /api/claims/{claim_id}/start`, `/release`, `/steps`, `/decision`, `/payment` and `/sign-off`. The backend refuses a payment over the $1,000 limit in `data/company.json` until a handler with the authority signs off, and checks every decision before it records it. It starts only a waiting claim and counts each attempt, refuses a second decision or a second payment, and releases a claim the agent could not finish: back to waiting after its first failed attempt, left for a handler after its second, with the problem recorded as a step. It never reads `data/evals/`.
 - `backend/documents.py`: cuts the policy wording and the claims manual into numbered sections at their `## ` headings. Only these two documents can be read, one section at a time.
 - `backend/instructions/claim.md`: the agent's instructions for working a claim, with a reading guide. The backend fills in the contents of both documents, their introductions and section titles, rather than the documents themselves.
-- `agent/`: the UnderCover Agent, LangChain's `create_agent` on OpenRouter with six tools tied to the claim it works: `get_claim`, `get_policy`, `get_claim_history`, `read_section`, `record_decision` and `pay_claim`. It reaches the backend only through the API, posts each step as it works, records each section it reads as a `read` step, and stops after 20 model calls. The entry point is `run(claim_id, thread_id)`.
+- `agent/`: the UnderCover Agent on LangChain's `create_agent` and OpenRouter. It reaches the backend only through the API.
+  - `agent/main.py`: what the agent's parts share: the backend client, the model with a two-minute timeout, the retry of a failed model call (twice, with a doubling pause), and the steps.
+  - `agent/claim_agent.py`: the claim agent, with six tools tied to the claim it works: `get_claim`, `get_policy`, `get_claim_history`, `read_section`, `record_decision` and `pay_claim`. It posts each step as it works, records each section it reads as a `read` step, and stops after 20 model calls. `run_claim(claim_id, thread_id)` runs it; `work_claim(claim_id)` runs it from a clean start, releases the claim if it could not finish, and reports in one line.
 - `dashboard/`: React, Vite and TypeScript in the UnderCover brand, light and dark, with a small hash router.
-  - `#/`: the queue, every claim in order with its state, decision and payout, and the count in each state. It refreshes every five seconds.
-  - `#/claims/<id>`: one claim in full: the story, items, documents, policy and earlier claims; the decision with its reason, section and payout; the sections of the wording and the manual the agent read; the agent's steps, each opening to its detail; and, for a payout over the limit, the sign-off by a handler with the authority. It refreshes every two seconds, so the steps appear as the agent works.
-  - `#/instructions`: the agent's instructions with the policy wording, rendered with `react-markdown`, read only.
-- `e2e/`: Playwright tests of the queue, a worked claim, steps arriving live, the sign-off and the instructions. They run their own backend on port 8001 with a fresh database and their own dashboard on port 5174, so they never touch `undercover.db`.
+  - `#/`: the queue, every claim in order with its state, decision and payout, and the count in each state, including Left for a handler. It refreshes every five seconds.
+  - `#/claims/<id>`: one claim in full: the story, items, documents, policy and earlier claims; the decision with its reason, section and payout; the sections of the wording and the manual the agent read; the agent's steps, each opening to its detail, with any failed attempt as a Problem; and, for a payout over the limit, the sign-off by a handler with the authority. A claim left for a handler says so. It refreshes every two seconds, so the steps appear as the agent works.
+  - `#/instructions`: the agent's instructions with the contents of the wording and the manual, rendered with `react-markdown`, read only.
+- `e2e/`: Playwright tests of the queue, a worked claim, steps arriving live, the sign-off, a claim left for a handler, the sections read and the instructions. They run their own backend on port 8001 with a fresh database and their own dashboard on port 5174, so they never touch `undercover.db`.
 
 ## Set up
 
@@ -21,11 +23,12 @@ The pilot from `docs/PLAN.md` is built: Phases 1 to 6. The harness from `docs/PL
 
 1. `npm run dev` starts the backend on http://localhost:8000 and the dashboard on http://localhost:5173. The API's own docs are at http://localhost:8000/docs.
 2. In a second terminal, with `npm run dev` running:
-   - `uv run -m agent` works every waiting claim in queue order, then prints the count of claims in each state and with each decision.
-   - `uv run -m agent CLM-1001` works one claim. A claim left in progress, for example after a network error, can be worked again this way.
+   - `uv run -m agent` works every waiting claim in queue order, printing one line for each, then the count of claims in each state and with each decision.
+   - `uv run -m agent CLM-1001` works one claim.
+   - Before it starts, each releases any claim a run that stopped partway left in progress.
 3. A payout over $1,000 waits for sign-off: open the claim in the dashboard, choose a handler and press Sign off.
 
-The agent uses `openai/gpt-6-luna` with low reasoning effort. Set `MODEL_NAME` in `.env`, such as `openrouter/free`, to use another model.
+The agent uses `deepseek/deepseek-v4.1-flash` with low reasoning effort. Set `MODEL_NAME` in `.env`, such as `openrouter/free`, to use another model.
 
 ## Check it
 
@@ -34,6 +37,6 @@ The agent uses `openai/gpt-6-luna` with low reasoning effort. Set `MODEL_NAME` i
 
 ## Start over
 
-`uv run -m backend.seed` resets the database to a fresh queue of 25 waiting claims from `data/`, with no decisions, payments or steps. It works with the backend running or stopped. To keep the current work, copy `undercover.db` first, for example to `undercover-backup.db`.
+`uv run -m backend.seed` resets the database to a fresh queue of 25 waiting claims from `data/`, with no decisions, payments, steps or attempts. It works with the backend running or stopped. To keep the current work, copy `undercover.db` first, for example to `undercover-backup.db`.
 
 Or stop `npm run dev` with Ctrl+C, delete `undercover.db`, and run `npm run dev` again: the backend seeds a fresh queue when it starts. `UNDERCOVER_DB` points the backend at another database file.

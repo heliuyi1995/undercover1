@@ -20,6 +20,7 @@ def test_queue_is_seeded_in_order(client):
         "claim_type": "trip_delay",
         "amount_claimed": 420.0,
         "status": "waiting",
+        "attempts": 0,
         "decision": None,
         "payout": None,
     }
@@ -31,7 +32,12 @@ def test_each_claim_matches_its_source(client):
         assert claim["status"] == "waiting"
         assert claim["decision"] is None
         assert claim["payment"] is None
-        kept = {k: v for k, v in claim.items() if k not in ("decision", "payment")}
+        assert claim["attempts"] == 0
+        kept = {
+            k: v
+            for k, v in claim.items()
+            if k not in ("decision", "payment", "attempts")
+        }
         assert {**kept, "status": source["status"]} == source
 
 

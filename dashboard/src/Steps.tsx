@@ -5,6 +5,7 @@ const KIND_LABEL: Record<Step["kind"], string> = {
   tool_result: "Got back",
   read: "Read",
   answer: "Answered",
+  problem: "Problem",
 };
 
 function firstLine(text: string): string {
